@@ -1,9 +1,16 @@
 import '@fontsource-variable/anek-latin/standard.css'
+import '@fontsource/kalam/devanagari-700.css'
+import '@fontsource/kalam/latin-ext-400.css'
+import '@fontsource/kalam/latin-ext-700.css'
+import '@fontsource/kalam/latin-400.css'
+import '@fontsource/kalam/latin-700.css'
 import './style.css'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Setup } from '../../shared/types.ts'
+import { Cover, Slip } from './book.tsx'
+import type { Note, Writing } from './book.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { useData, useRoute } from './lib.ts'
 import { AccountsPage, AppsPage, LoansPage, MonthPage, SettingsPage, TransactionsPage, YearPage } from './pages.tsx'
@@ -23,12 +30,12 @@ function App() {
   const route = useRoute()
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
-  const [message, setMessage] = useState('')
+  const [note, setNote] = useState<Note | null>(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') ?? '')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const { data: setup, error } = useData<Setup>('setup', version)
   const changed = useCallback(() => setVersion((v) => v + 1), [])
-  const say = useCallback((text: string) => { setMessage(text); clearTimeout(timer.current); timer.current = setTimeout(() => setMessage(''), 5000) }, [])
+  const say = useCallback((text: string, writing?: Writing) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), 5000) }, [])
   const close = useCallback(() => setDialog(null), [])
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])
   useEffect(() => { document.title = `${NAV.find(([p]) => p === route.page)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | Bahi`; scrollTo(0, 0) }, [route.page])
@@ -55,7 +62,8 @@ function App() {
         {page}
       </main>
       {dialog}
-      <div className="toast" role="status">{message && <p>{message}</p>}</div>
+      <Cover />
+      <div className="toast" role="status">{note && <Slip key={note.id} note={note} />}</div>
     </LedgerContext>
   )
 }

@@ -17,7 +17,7 @@ export function AddEntry() {
   const [side, setSide] = useState<'out' | 'in'>('out')
   return (
     <Dialog title="Add an entry">
-      <Form action="Add entry" done="Entry added" save={async (f) => {
+      <Form action="Add entry" done="Entry added" writes={(f) => ({ name: str(f, 'description') ?? '', amount: (side === 'out' ? -1 : 1) * (money(f, 'amount', 'The amount') ?? 0) })} save={async (f) => {
         const amount = money(f, 'amount', 'The amount')
         if (amount === null || amount <= 0) throw new Error('Enter an amount more than zero.')
         await api('transactions', 'POST', { amount: side === 'out' ? -amount : amount, description: str(f, 'description'), date: str(f, 'date'), accountId: idIn(f, 'account'), categoryId: idIn(f, 'category'), note: str(f, 'note') })
@@ -76,7 +76,7 @@ export function EditAccount({ account }: { account?: Account }) {
   const [sure, setSure] = useState(false)
   return (
     <Dialog title={account ? account.name : 'Add an account or card'}>
-      <Form action={account ? 'Save account' : 'Add account'} done={account ? 'Account saved' : 'Account added'} save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
+      <Form action={account ? 'Save account' : 'Add account'} done={account ? 'Account saved' : 'Account added'} writes={(f) => ({ name: str(f, 'name') ?? '' })} save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
         name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
       })} extra={account && (sure
         ? <button type="button" className="danger" onClick={async () => { if (await attempt(() => api(`accounts/${account.id}`, 'DELETE'), say)) { changed(); say('Account deleted'); close() } }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
@@ -111,7 +111,7 @@ export function EditLoan({ loan }: { loan?: Loan }) {
   const [direction, setDirection] = useState<'borrowed' | 'lent'>(loan?.direction ?? 'borrowed')
   return (
     <Dialog title={loan ? loan.name : 'Add a loan'}>
-      <Form action={loan ? 'Save loan' : 'Add loan'} done={loan ? 'Loan saved' : 'Loan added'} save={(f) => api(loan ? `loans/${loan.id}` : 'loans', loan ? 'PUT' : 'POST', {
+      <Form action={loan ? 'Save loan' : 'Add loan'} done={loan ? 'Loan saved' : 'Loan added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'principal', 'The amount') ?? 0 })} save={(f) => api(loan ? `loans/${loan.id}` : 'loans', loan ? 'PUT' : 'POST', {
         direction, name: str(f, 'name'), principal: money(f, 'principal', 'The amount'), rate: Number(str(f, 'rate') ?? 0), emi: money(f, 'emi', 'The EMI'), months: idIn(f, 'months'), firstDue: str(f, 'first'), accountId: idIn(f, 'account'),
       })}>
         <div className="switch wide" role="group" aria-label="Direction">
@@ -136,7 +136,7 @@ export function AddPayment({ loanId, title }: { loanId: number; title: string })
   const { setup } = useLedger()
   return (
     <Dialog title={title}>
-      <Form action="Save payment" done="Payment saved" save={(f) => api(`loans/${loanId}/payments`, 'POST', { date: str(f, 'date'), amount: money(f, 'amount', 'The amount') })}>
+      <Form action="Save payment" done="Payment saved" writes={(f) => ({ name: title, amount: money(f, 'amount', 'The amount') ?? 0 })} save={(f) => api(`loans/${loanId}/payments`, 'POST', { date: str(f, 'date'), amount: money(f, 'amount', 'The amount') })}>
         <Field label="Amount"><AmountInput name="amount" required autoFocus /></Field>
         <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
       </Form>

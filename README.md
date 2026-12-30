@@ -6,6 +6,8 @@ Your bank accounts, credit cards, spending and loans in one ledger that stays on
 
 The look comes from the bahi khata, the red cloth-bound account book used across India. Each month is one page, with money in on the left and money out on the right.
 
+The red cover swings open when you start. What you write is in ink: a pen follows your typing, then writes the saved entry into the book. If your computer is set to reduce motion, the cover and pen stay still.
+
 ## Try it
 
 You need [Node.js](https://nodejs.org) 22.18 or later. Nothing else has to be installed or compiled.
@@ -78,4 +80,4 @@ Money is always a whole number of paise, and dates are plain `YYYY-MM-DD` text.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The typefaces, Anek and Kalam, are under the SIL Open Font License.
