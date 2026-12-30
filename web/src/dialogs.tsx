@@ -1,0 +1,272 @@
+import { useState } from 'react'
+import type { Account, Category, ImportPreview, Loan, Mapping, Transaction } from '../../shared/types.ts'
+import { api, day, go, rupees } from './lib.ts'
+import { AccountSelect, AmountInput, CategoryOptions, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
+
+function SideSwitch({ side, setSide }: { side: 'out' | 'in'; setSide: (s: 'out' | 'in') => void }) {
+  return (
+    <div className="switch wide" role="group" aria-label="Direction">
+      <button type="button" aria-pressed={side === 'out'} onClick={() => setSide('out')}>Money out</button>
+      <button type="button" aria-pressed={side === 'in'} onClick={() => setSide('in')}>Money in</button>
+    </div>
+  )
+}
+
+export function AddEntry() {
+  const { setup } = useLedger()
+  const [side, setSide] = useState<'out' | 'in'>('out')
+  return (
+    <Dialog title="Add an entry">
+      <Form action="Add entry" done="Entry added" save={async (f) => {
+        const amount = money(f, 'amount', 'The amount')
+        if (amount === null || amount <= 0) throw new Error('Enter an amount more than zero.')
+        await api('transactions', 'POST', { amount: side === 'out' ? -amount : amount, description: str(f, 'description'), date: str(f, 'date'), accountId: idIn(f, 'account'), categoryId: idIn(f, 'category'), note: str(f, 'note') })
+      }}>
+        <SideSwitch side={side} setSide={setSide} />
+        <Field label="Amount"><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
+        <Field label="What it was for" wide><input name="description" required maxLength={200} autoComplete="off" /></Field>
+        <Field label="Account or card"><AccountSelect name="account" /></Field>
+        <Field label="Category"><select name="category"><CategoryOptions blank="Not sorted yet" /></select></Field>
+        <Field label="Note, if any" wide><input name="note" maxLength={500} autoComplete="off" /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+export function EditEntry({ entry }: { entry: Transaction }) {
+  const { setup, changed, say, close } = useLedger()
+  const [everywhere, setEverywhere] = useState(false)
+  const [side, setSide] = useState<'out' | 'in'>(entry.amount < 0 ? 'out' : 'in')
+  const account = setup.accounts.find((a) => a.id === entry.accountId)
+  return (
+    <Dialog title={entry.merchant}>
+      <p className="lead"><Money paise={entry.amount} exact sign /> on {day(entry.date, setup.today)}, {account?.name}</p>
+      {!entry.manual && <p className="narration">{entry.description}</p>}
+      <Form action="Save entry" done="Entry saved" save={(f) => {
+        const amount = entry.manual ? money(f, 'amount', 'The amount') : null
+        if (entry.manual && (amount === null || amount <= 0)) throw new Error('Enter an amount more than zero.')
+        const fixed = amount === null ? {} : { amount: side === 'out' ? -amount : amount, date: str(f, 'date'), description: str(f, 'description'), accountId: idIn(f, 'account') }
+        return api(`transactions/${entry.id}`, 'PATCH', { ...fixed, categoryId: idIn(f, 'category'), note: str(f, 'note'), everywhere })
+      }}
+        extra={<button type="button" className="danger" onClick={async () => { if (await attempt(() => api(`transactions/${entry.id}`, 'DELETE'), say)) { changed(); say('Entry deleted'); close() } }}>Delete entry</button>}>
+        {entry.manual && <>
+          <SideSwitch side={side} setSide={setSide} />
+          <Field label="Amount"><AmountInput name="amount" value={Math.abs(entry.amount)} required /></Field>
+          <Field label="Date"><input type="date" name="date" defaultValue={entry.date} required /></Field>
+          <Field label="What it was for" wide><input name="description" defaultValue={entry.description} required maxLength={200} autoComplete="off" /></Field>
+          <Field label="Account or card" wide><AccountSelect name="account" value={entry.accountId} /></Field>
+        </>}
+        <Field label="Category" wide><select name="category" defaultValue={entry.categoryId ?? ''}><CategoryOptions blank="Not sorted yet" /></select></Field>
+        <label className="check wide"><input type="checkbox" checked={everywhere} onChange={(e) => setEverywhere(e.target.checked)} /> Use this category for every {entry.merchant} entry, now and later</label>
+        <Field label="Note" wide><input name="note" defaultValue={entry.note ?? ''} maxLength={500} autoComplete="off" /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+/** Runs an action and says why if it fails. */
+export async function attempt(work: () => Promise<unknown>, say: (t: string) => void): Promise<boolean> {
+  try { await work(); return true } catch (e) { say((e as Error).message); return false }
+}
+
+export function EditAccount({ account }: { account?: Account }) {
+  const { changed, say, close } = useLedger()
+  const [kind, setKind] = useState(account?.kind ?? 'bank')
+  const [sure, setSure] = useState(false)
+  return (
+    <Dialog title={account ? account.name : 'Add an account or card'}>
+      <Form action={account ? 'Save account' : 'Add account'} done={account ? 'Account saved' : 'Account added'} save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
+        name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
+      })} extra={account && (sure
+        ? <button type="button" className="danger" onClick={async () => { if (await attempt(() => api(`accounts/${account.id}`, 'DELETE'), say)) { changed(); say('Account deleted'); close() } }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
+        : <button type="button" className="danger" onClick={() => setSure(true)}>Delete account</button>)}>
+        <Field label="Name" wide><input name="name" defaultValue={account?.name} required maxLength={60} autoFocus={!account} autoComplete="off" /></Field>
+        <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value as Account['kind'])}><option value="bank">Bank account</option><option value="card">Credit card</option><option value="cash">Cash</option></select></Field>
+        {kind !== 'cash' && <Field label="Last four digits" hint="Never the full number"><input name="last4" defaultValue={account?.last4 ?? ''} inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="off" /></Field>}
+        {kind === 'card'
+          ? <Field label="Credit limit"><AmountInput name="limit" value={account?.creditLimit} /></Field>
+          : <Field label="Balance before the first entry" hint="Leave blank if unsure"><AmountInput name="opening" value={account?.openingBalance} /></Field>}
+        {account && <label className="check wide"><input type="checkbox" name="closed" defaultChecked={account.closed} /> This account is closed</label>}
+      </Form>
+    </Dialog>
+  )
+}
+
+export function AddBill({ accountId }: { accountId?: number }) {
+  return (
+    <Dialog title="Add a card bill">
+      <Form action="Add bill" done="Bill added" save={(f) => api('bills', 'POST', { accountId: idIn(f, 'account'), statementDate: str(f, 'statement'), dueDate: str(f, 'due'), total: money(f, 'total', 'The total'), minimum: money(f, 'minimum', 'The minimum due') })}>
+        <Field label="Card" wide><AccountSelect name="account" only="card" value={accountId} /></Field>
+        <Field label="Total due"><AmountInput name="total" required /></Field>
+        <Field label="Minimum due"><AmountInput name="minimum" /></Field>
+        <Field label="Statement date"><input type="date" name="statement" /></Field>
+        <Field label="Pay by"><input type="date" name="due" required /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+export function EditLoan({ loan }: { loan?: Loan }) {
+  const [direction, setDirection] = useState<'borrowed' | 'lent'>(loan?.direction ?? 'borrowed')
+  return (
+    <Dialog title={loan ? loan.name : 'Add a loan'}>
+      <Form action={loan ? 'Save loan' : 'Add loan'} done={loan ? 'Loan saved' : 'Loan added'} save={(f) => api(loan ? `loans/${loan.id}` : 'loans', loan ? 'PUT' : 'POST', {
+        direction, name: str(f, 'name'), principal: money(f, 'principal', 'The amount'), rate: Number(str(f, 'rate') ?? 0), emi: money(f, 'emi', 'The EMI'), months: idIn(f, 'months'), firstDue: str(f, 'first'), accountId: idIn(f, 'account'),
+      })}>
+        <div className="switch wide" role="group" aria-label="Direction">
+          <button type="button" aria-pressed={direction === 'borrowed'} onClick={() => setDirection('borrowed')}>I borrowed</button>
+          <button type="button" aria-pressed={direction === 'lent'} onClick={() => setDirection('lent')}>I lent</button>
+        </div>
+        <Field label={direction === 'borrowed' ? 'Loan name or who from' : 'Who to'} wide><input name="name" defaultValue={loan?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label="Amount"><AmountInput name="principal" value={loan?.principal} required /></Field>
+        <Field label={direction === 'borrowed' ? 'First EMI date' : 'Date given'} hint={direction === 'borrowed' ? 'Or the date you got the money' : undefined}><input type="date" name="first" defaultValue={loan?.firstDue} required /></Field>
+        {direction === 'borrowed' && <>
+          <Field label="Interest, % a year" hint="0 for friends and no cost EMIs"><input name="rate" type="number" step="0.01" min="0" max="100" defaultValue={loan?.rate ?? 0} /></Field>
+          <Field label="EMI" hint="Blank works it out from the months"><AmountInput name="emi" value={loan?.emi} /></Field>
+          <Field label="Number of months" hint="Only needed when the EMI is blank"><input name="months" type="number" min="1" max="600" /></Field>
+          <Field label="Paid from" hint="Choose the card for a card EMI"><AccountSelect name="account" value={loan?.accountId} blank="Not set" /></Field>
+        </>}
+      </Form>
+    </Dialog>
+  )
+}
+
+export function AddPayment({ loanId, title }: { loanId: number; title: string }) {
+  const { setup } = useLedger()
+  return (
+    <Dialog title={title}>
+      <Form action="Save payment" done="Payment saved" save={(f) => api(`loans/${loanId}/payments`, 'POST', { date: str(f, 'date'), amount: money(f, 'amount', 'The amount') })}>
+        <Field label="Amount"><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+export function EditCategory({ category }: { category?: Category }) {
+  const { setup, changed, say, close } = useLedger()
+  const [into, setInto] = useState('')
+  return (
+    <Dialog title={category?.name ?? 'Add a category'}>
+      <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind: str(f, 'kind'), monthlyLimit: money(f, 'limit', 'The limit') })}>
+        <Field label="Name" wide><input name="name" defaultValue={category?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label="Counts as"><select name="kind" defaultValue={category?.kind ?? 'spend'}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Monthly limit" hint="Blank for none"><AmountInput name="limit" value={category?.monthlyLimit} /></Field>
+      </Form>
+      {category && (
+        <div className="merge">
+          <label htmlFor="into">Move its {category.count.toLocaleString('en-IN')} entries to another category and remove it</label>
+          <select id="into" value={into} onChange={(e) => setInto(e.target.value)}>
+            <option value="">Choose a category</option>
+            {setup.categories.filter((c) => c.id !== category.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button type="button" disabled={!into} onClick={async () => { if (await attempt(() => api(`categories/${category.id}/merge`, 'POST', { into: Number(into) }), say)) { changed(); say('Categories merged'); close() } }}>Merge</button>
+        </div>
+      )}
+    </Dialog>
+  )
+}
+
+type Preview = ImportPreview & { accounts: string[] }
+
+/** Load a statement: choose, check what was read, then save. */
+export function ImportStatement() {
+  const { setup, changed, say, close } = useLedger()
+  const [text, setText] = useState('')
+  const [file, setFile] = useState('')
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [account, setAccount] = useState(String(setup.accounts[0]?.id ?? ''))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const look = async (t: string, mapping?: Mapping) => {
+    setError('')
+    try { setPreview(await api<Preview>('import/preview', 'POST', { text: t, mapping })) } catch (e) { setError((e as Error).message) }
+  }
+  const choose = async (chosen?: File) => {
+    if (!chosen) return
+    if (!/\.(csv|txt|tsv)$/i.test(chosen.name)) return setError('Only CSV files can be read for now. Open the file in Excel and save it as CSV.')
+    const t = await chosen.text()
+    setText(t)
+    setFile(chosen.name)
+    await look(t)
+  }
+  const m = preview?.mapping
+  const set = (change: Partial<Mapping>) => m && look(text, { ...m, ...change })
+  const column = (key: 'date' | 'description' | 'amount' | 'debit' | 'credit', label: string, optional = false) => m && (
+    <Field label={label}>
+      <select value={m[key] ?? ''} onChange={(e) => set({ [key]: e.target.value === '' ? null : Number(e.target.value) })}>
+        {optional && <option value="">None</option>}
+        {preview!.columns.map((c, i) => <option key={i} value={i}>{c || `Column ${i + 1}`}</option>)}
+      </select>
+    </Field>
+  )
+  return (
+    <Dialog title="Add a statement">
+      <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]) }}>
+        <input type="file" accept=".csv,.tsv,.txt" onChange={(e) => void choose(e.target.files?.[0])} />
+        <strong>{preview ? 'Choose a different file' : 'Choose a CSV statement'}</strong>
+        <span>or drop it here. It is read on this computer and sent nowhere.</span>
+      </label>
+      {error && <Problem text={error} />}
+      {preview && m && <>
+        <p className="lead">{preview.total.toLocaleString('en-IN')} entries found{preview.skipped.length > 0 && `, ${preview.skipped.length}${preview.skipped.length === 50 ? ' or more' : ''} lines without a date or amount left out`}.</p>
+        <div className="fields">
+          {m.account === null
+            ? <Field label="Which account is this?" wide>{setup.accounts.length
+              ? <select value={account} onChange={(e) => setAccount(e.target.value)}>{setup.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+              : <small>Add the account first, under Cards and accounts.</small>}</Field>
+            : <p className="wide hint">Accounts in this file: {preview.accounts.join(', ')}</p>}
+          {column('date', 'Date')}{column('description', 'Description')}
+          {column('amount', 'Amount', true)}
+          {m.amount === null && <>{column('debit', 'Money out', true)}{column('credit', 'Money in', true)}</>}
+          <label className="check wide"><input type="checkbox" checked={m.flip} onChange={(e) => set({ flip: e.target.checked })} /> Purchases show as plus in this file, so swap the signs</label>
+        </div>
+        <div className="scroll"><table className="plain"><caption>First entries, as they will be saved</caption><tbody>
+          {preview.rows.map((r, i) => <tr key={i}><td>{r.date}</td><td className="clip">{r.description}</td><td className="right"><Money paise={r.amount} exact sign /></td></tr>)}
+        </tbody></table></div>
+        <footer><button className="primary" disabled={busy || !preview.total || (m.account === null && !account)} onClick={async () => {
+          setBusy(true)
+          try {
+            const r = await api<{ added: number; already: number }>('import', 'POST', { text, file, mapping: m, accountId: m.account === null ? Number(account) : null })
+            changed(); close()
+            say(`${r.added.toLocaleString('en-IN')} entries added${r.already ? `, ${r.already.toLocaleString('en-IN')} were already here` : ''}`)
+            go('month')
+          } catch (e) { setError((e as Error).message); setBusy(false) }
+        }}>Add {preview.total.toLocaleString('en-IN')} entries</button></footer>
+      </>}
+    </Dialog>
+  )
+}
+
+export function DeleteEverything() {
+  return (
+    <Dialog title="Delete everything">
+      <p>Every account, entry, bill and loan is removed from this computer. Export a copy first if you may want it back.</p>
+      <Form action="Delete everything" done="Everything was deleted" save={(f) => api('delete_everything', 'POST', { confirm: str(f, 'confirm') })}>
+        <Field label="Type delete to confirm" wide><input name="confirm" autoComplete="off" autoFocus /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+/** Puts an exported backup back, replacing what is here now. */
+export function RestoreBackup() {
+  const { setup } = useLedger()
+  const some = setup.accounts.length > 0
+  return (
+    <Dialog title="Restore a backup">
+      <p>{some ? 'Everything in the app now is replaced by the backup. Export a copy first if you want to keep it.' : 'Choose a file you saved earlier with Export everything.'}</p>
+      <Form action={some ? 'Replace with backup' : 'Restore backup'} done="Backup restored" save={async (f) => {
+        const file = f.get('file') as File
+        let backup: unknown
+        try { backup = JSON.parse(await file.text()) } catch { throw new Error('That file is not a backup from this app.') }
+        await api('restore', 'POST', backup)
+      }}>
+        <Field label="Backup file" wide><input type="file" name="file" accept=".json,application/json" required /></Field>
+      </Form>
+    </Dialog>
+  )
+}
+
+export const limitText = (spent: number, limit: number) => (spent > limit ? `${rupees(spent - limit)} over` : `${rupees(limit - spent)} left`)

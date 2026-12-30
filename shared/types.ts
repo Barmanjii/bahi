@@ -1,0 +1,66 @@
+/** Shapes passed between the server and the web app. Money is always paise. */
+
+export type AccountKind = 'bank' | 'card' | 'cash'
+/**
+ * How a category counts. `moved` is money that only changed pockets: own
+ * transfers, card bills, money lent. It never counts as income or spending.
+ */
+export type CategoryKind = 'income' | 'spend' | 'loan' | 'invest' | 'moved'
+
+export interface Account {
+  id: number; name: string; kind: AccountKind; last4: string | null
+  creditLimit: number | null; openingBalance: number | null; closed: boolean
+  /** Null when no opening balance was given, rather than a wrong number. */
+  balance: number | null
+  count: number; first: string | null; lastDate: string | null
+  sinceBill: number | null
+}
+export interface Category { id: number; name: string; kind: CategoryKind; monthlyLimit: number | null; count: number }
+export interface Transaction {
+  id: number; accountId: number; date: string; description: string; merchant: string
+  amount: number; categoryId: number | null; note: string | null
+  /** Typed in by hand, so its date and amount may be corrected. */
+  manual: boolean
+}
+export interface Bill { id: number; accountId: number; statementDate: string | null; dueDate: string; total: number; minimum: number | null
+  /** Marked by hand, or worked out once the card's loaded payments cover the bill. */
+  paidOn: string | null; marked: boolean
+  /** What the card's statement shows as paid towards this bill so far. */
+  paid: number
+}
+export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
+export interface Loan {
+  id: number; name: string; direction: 'borrowed' | 'lent'; principal: number; rate: number
+  emi: number | null; firstDue: string; accountId: number | null
+  payments: { id: number; date: string; amount: number }[]
+}
+export interface Line { categoryId: number | null; name: string; total: number; count: number; limit: number | null }
+export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app'; accountId: number | null; id: number | null
+  /** Lands on a card, so it is paid later as part of that card's bill. */
+  onCard: boolean
+}
+export interface MonthView {
+  month: string; income: Line[]; spend: Line[]; loan: Line[]; invest: Line[]
+  moved: { name: string; in: number; out: number }[]
+  uncategorised: number
+  /** Card bills paid in a month that has no card purchases loaded. */
+  hiddenCardSpend: number
+  totals: { in: number; spend: number; loan: number; invest: number; left: number }
+  /** Running total of spending for each day, this month up to today and all of the month before. */
+  pace: { now: number[]; before: number[] }
+  dues: Due[]
+}
+export interface YearView {
+  year: string; label: string; months: { month: string; in: number; spend: number; loan: number; invest: number; hasData: boolean }[]
+  categories: { name: string; categoryId: number | null; months: number[]; total: number }[]
+}
+export interface AppRow {
+  merchant: string; accountId: number; categoryId: number | null; every: 'week' | 'month' | 'year'
+  usual: number; last: string; next: string; change: number; active: boolean; paidThisYear: number
+}
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
+export interface ImportPreview {
+  columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
+  total: number; skipped: { line: number; why: string }[]
+}
+export interface Mapping { date: number; description: number; amount: number | null; debit: number | null; credit: number | null; account: number | null; category: number | null; flip: boolean }

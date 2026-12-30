@@ -1,0 +1,242 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { addDays, addMonths, daysIn, today } from '../shared/dates.ts'
+import { loanStatus } from '../shared/loan.ts'
+import { findPattern } from '../shared/recurring.ts'
+import type { Account, AppRow, Bill, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Setup, Transaction, YearView } from '../shared/types.ts'
+
+type Row = Record<string, unknown>
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+const text = (v: unknown) => (v === null || v === undefined ? null : String(v))
+
+/** Every account with what can honestly be said about its balance. */
+export function accounts(db: DatabaseSync): Account[] {
+  return (db.prepare(`
+    SELECT a.*, count(t.id) AS n, coalesce(sum(t.amount), 0) AS moved, min(t.date) AS first, max(t.date) AS last_date,
+      (SELECT max(statement_date) FROM bills b WHERE b.account_id = a.id) AS billed
+    FROM accounts a LEFT JOIN transactions t ON t.account_id = a.id GROUP BY a.id ORDER BY a.closed, a.kind, a.name`).all() as Row[])
+    .map((a) => {
+      const opening = num(a.opening_balance)
+      const since = a.billed ? db.prepare(`SELECT -coalesce(sum(t.amount), 0) AS n FROM transactions t
+        LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.account_id = ? AND t.date > ? AND coalesce(c.kind, 'spend') != 'moved'`).get(Number(a.id), String(a.billed)) as Row : null
+      return {
+        id: Number(a.id), name: String(a.name), kind: a.kind as Account['kind'], last4: text(a.last4),
+        creditLimit: num(a.credit_limit), openingBalance: opening, closed: Boolean(a.closed),
+        balance: opening === null ? null : opening + Number(a.moved),
+        count: Number(a.n), first: text(a.first), lastDate: text(a.last_date), sinceBill: since ? Number(since.n) : null,
+      }
+    })
+}
+
+export function categories(db: DatabaseSync): Category[] {
+  return (db.prepare(`SELECT c.*, count(t.id) AS n FROM categories c LEFT JOIN transactions t ON t.category_id = c.id
+    GROUP BY c.id ORDER BY c.name`).all() as Row[])
+    .map((c) => ({ id: Number(c.id), name: String(c.name), kind: c.kind as CategoryKind, monthlyLimit: num(c.monthly_limit), count: Number(c.n) }))
+}
+
+export function bills(db: DatabaseSync): Bill[] {
+  const all = db.prepare('SELECT * FROM bills ORDER BY due_date DESC, id DESC').all() as Row[]
+  const payments = db.prepare(`SELECT t.date, t.amount FROM transactions t JOIN categories c ON c.id = t.category_id
+    WHERE t.account_id = ? AND t.amount > 0 AND c.kind = 'moved' AND t.date > ? AND t.date <= ? ORDER BY t.date, t.id`)
+  return all.map((b) => {
+    const total = Number(b.total)
+    // Payments between this statement and the next one go towards this bill.
+    const next = all.filter((o) => o.account_id === b.account_id && o.statement_date && b.statement_date && String(o.statement_date) > String(b.statement_date))
+      .map((o) => String(o.statement_date)).sort()[0] ?? '9999-12-31'
+    let paid = 0
+    let covered: string | null = null
+    for (const p of b.statement_date ? payments.all(Number(b.account_id), String(b.statement_date), next) as Row[] : []) {
+      paid += Number(p.amount)
+      if (paid >= total) covered ??= String(p.date)
+    }
+    return {
+      id: Number(b.id), accountId: Number(b.account_id), statementDate: text(b.statement_date), dueDate: String(b.due_date),
+      total, minimum: num(b.minimum), paidOn: text(b.paid_on) ?? covered, marked: b.paid_on !== null, paid: Math.min(paid, total),
+    }
+  })
+}
+
+export function loans(db: DatabaseSync): Loan[] {
+  const payments = db.prepare('SELECT id, date, amount FROM loan_payments WHERE loan_id = ? ORDER BY date DESC')
+  return (db.prepare('SELECT * FROM loans ORDER BY id').all() as Row[]).map((l) => ({
+    id: Number(l.id), name: String(l.name), direction: l.direction as Loan['direction'], principal: Number(l.principal),
+    rate: Number(l.rate), emi: num(l.emi), firstDue: String(l.first_due), accountId: num(l.account_id),
+    payments: (payments.all(Number(l.id)) as Row[]).map((p) => ({ id: Number(p.id), date: String(p.date), amount: Number(p.amount) })),
+  }))
+}
+
+/** Statements loaded so far, newest first, so a wrong one can be taken out again. */
+export function imports(db: DatabaseSync): ImportedFile[] {
+  return (db.prepare(`SELECT i.*, count(t.id) AS n FROM imports i LEFT JOIN transactions t ON t.import_id = i.id
+    GROUP BY i.id ORDER BY i.id DESC`).all() as Row[])
+    .map((i) => ({ id: Number(i.id), name: String(i.name), addedOn: String(i.added_on), count: Number(i.n) }))
+}
+
+export function setup(db: DatabaseSync, demo: boolean): Setup {
+  const span = db.prepare('SELECT min(date) AS a, max(date) AS b FROM transactions').get() as Row
+  const now = today().slice(0, 7)
+  const months: string[] = []
+  const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
+  for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
+}
+
+/** Totals by category for a range of dates. */
+function lines(db: DatabaseSync, from: string, to: string) {
+  return (db.prepare(`
+    SELECT t.category_id AS id, coalesce(c.name, 'Not sorted yet') AS name, coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END) AS kind,
+      c.monthly_limit AS cap, sum(t.amount) AS total, count(*) AS n,
+      sum(max(t.amount, 0)) AS came, sum(min(t.amount, 0)) AS went
+    FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.date BETWEEN ? AND ? GROUP BY t.category_id, kind`).all(from, to) as Row[])
+    .map((r) => ({ id: num(r.id), name: String(r.name), kind: r.kind as CategoryKind, limit: num(r.cap), total: Number(r.total), n: Number(r.n), in: Number(r.came), out: -Number(r.went) }))
+}
+
+/** Running total of spending by day, stopping at today in a month that is not over. */
+function pace(db: DatabaseSync, m: string): number[] {
+  const byDay = new Map((db.prepare(`SELECT t.date, -sum(t.amount) AS n FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.date BETWEEN ? AND ? AND coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END) = 'spend' GROUP BY t.date`)
+    .all(`${m}-01`, `${m}-${daysIn(m)}`) as Row[]).map((r) => [String(r.date), Number(r.n)]))
+  const now = today()
+  const days = m === now.slice(0, 7) ? Number(now.slice(8)) : daysIn(m)
+  let sum = 0
+  return byDay.size ? Array.from({ length: days }, (_, i) => (sum += byDay.get(`${m}-${String(i + 1).padStart(2, '0')}`) ?? 0)) : []
+}
+
+/** One month as a two sided ledger page. */
+export function month(db: DatabaseSync, m: string): MonthView {
+  const from = `${m}-01`
+  const to = `${m}-${daysIn(m)}`
+  const all = lines(db, from, to)
+  const side = (kind: CategoryKind, sign: 1 | -1): Line[] => all.filter((l) => l.kind === kind)
+    .map((l) => ({
+      categoryId: l.id, name: l.name, count: l.n, limit: l.limit,
+      // Borrowing is not income and selling an investment is not saving, so only one direction counts.
+      total: kind === 'loan' || kind === 'invest' ? l.out : l.total * sign,
+    }))
+    .filter((l) => l.total !== 0).sort((a, b) => b.total - a.total)
+  const spend = side('spend', -1)
+  const used = new Set(spend.map((l) => l.categoryId))
+  for (const c of categories(db)) {
+    if (c.kind === 'spend' && c.monthlyLimit && !used.has(c.id)) spend.push({ categoryId: c.id, name: c.name, total: 0, count: 0, limit: c.monthlyLimit })
+  }
+  const income = side('income', 1)
+  const loan = side('loan', -1)
+  const invest = side('invest', -1)
+  const moved = all.filter((l) => l.kind === 'moved').map((l) => ({ name: l.name, in: l.in, out: l.out }))
+  for (const l of all) {
+    if (l.kind === 'loan' && l.in) moved.push({ name: 'Borrowed', in: l.in, out: 0 })
+    if (l.kind === 'invest' && l.in) moved.push({ name: 'Taken out of investments', in: l.in, out: 0 })
+  }
+  const sum = (ls: Line[]) => ls.reduce((s, l) => s + l.total, 0)
+  const totals = { in: sum(income), spend: sum(spend), loan: sum(loan), invest: sum(invest), left: 0 }
+  totals.left = totals.in - totals.spend - totals.loan - totals.invest
+  const card = db.prepare(`SELECT count(*) AS n FROM transactions t JOIN accounts a ON a.id = t.account_id
+    WHERE a.kind = 'card' AND t.date BETWEEN ? AND ?`).get(`${addMonths(m, -1)}-01`, to) as Row
+  return {
+    month: m, income, spend, loan, invest, moved, totals,
+    uncategorised: all.filter((l) => l.id === null).reduce((s, l) => s + l.n, 0),
+    hiddenCardSpend: Number(card.n) ? 0 : all.filter((l) => l.kind === 'moved' && /card/i.test(l.name)).reduce((s, l) => s + l.out, 0),
+    pace: { now: pace(db, m), before: pace(db, addMonths(m, -1)) },
+    dues: dues(db),
+  }
+}
+
+/** Everything expected to be paid in the next 31 days, plus card bills already late. */
+export function dues(db: DatabaseSync): Due[] {
+  const now = today()
+  const until = addDays(now, 31)
+  const all = accounts(db)
+  const names = new Map(all.map((a) => [a.id, a.name]))
+  const cards = new Set(all.filter((a) => a.kind === 'card').map((a) => a.id))
+  const out: Due[] = bills(db).filter((b) => !b.paidOn && b.dueDate <= until)
+    .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', accountId: b.accountId, id: b.id, onCard: false }))
+  for (const l of loans(db)) {
+    if (l.direction !== 'borrowed' || !l.emi) continue
+    const { next } = loanStatus({ ...l, emi: l.emi }, l.payments, addDays(now, -1))
+    if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
+  }
+  for (const a of apps(db)) {
+    if (a.active && a.next >= now && a.next <= until) {
+      out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Twelve months side by side, from January or from any other first month, such as April for an Indian tax year. */
+export function year(db: DatabaseSync, y: string, first = 1): YearView {
+  const byCategory = new Map<string, YearView['categories'][number]>()
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = addMonths(`${y}-${String(first).padStart(2, '0')}`, i)
+    const all = lines(db, `${m}-01`, `${m}-${daysIn(m)}`)
+    const row = { month: m, in: 0, spend: 0, loan: 0, invest: 0, hasData: all.length > 0 }
+    for (const l of all) {
+      if (l.kind === 'income') row.in += l.total
+      if (l.kind === 'loan') row.loan += l.out
+      if (l.kind === 'invest') row.invest += l.out
+      if (l.kind !== 'spend') continue
+      row.spend -= l.total
+      const c = byCategory.get(l.name) ?? { name: l.name, categoryId: l.id, months: Array(12).fill(0), total: 0 }
+      c.months[i] -= l.total
+      c.total -= l.total
+      byCategory.set(l.name, c)
+    }
+    return row
+  })
+  return { year: y, label: first === 1 ? y : `${y}-${String(Number(y) + 1).slice(2)}`, months, categories: [...byCategory.values()].sort((a, b) => b.total - a.total) }
+}
+
+/** Which app or service charges which card or account on a schedule. */
+export function apps(db: DatabaseSync): AppRow[] {
+  const now = today()
+  const rows = db.prepare(`
+    SELECT t.merchant, t.account_id, t.category_id, t.date, -t.amount AS amount FROM transactions t
+    LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.amount < 0 AND coalesce(c.kind, 'spend') IN ('spend', 'invest') ORDER BY t.date`).all() as Row[]
+  const groups = new Map<string, Row[]>()
+  for (const r of rows) {
+    const key = `${r.account_id}|${r.merchant}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  const out: AppRow[] = []
+  for (const g of groups.values()) {
+    const pattern = findPattern(g.map((r) => ({ date: String(r.date), amount: Number(r.amount) })), now)
+    if (!pattern) continue
+    const latest = g.at(-1)!
+    out.push({
+      merchant: String(latest.merchant), accountId: Number(latest.account_id), categoryId: num(latest.category_id), ...pattern,
+      paidThisYear: g.filter((r) => String(r.date) > addDays(now, -365)).reduce((s, r) => s + Number(r.amount), 0),
+    })
+  }
+  return out.sort((a, b) => Number(b.active) - Number(a.active) || b.paidThisYear - a.paidThisYear)
+}
+
+export interface Filter { month?: string; account?: number; category?: number | 'none'; q?: string; offset?: number; limit?: number }
+
+/** Searches transactions, with totals for everything that matches. */
+export function transactions(db: DatabaseSync, f: Filter) {
+  const where: string[] = ['1 = 1']
+  const values: (string | number)[] = []
+  const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v) }
+  if (f.month) add('date LIKE ?', `${f.month}%`)
+  if (f.account) add('account_id = ?', f.account)
+  if (f.category === 'none') add('category_id IS NULL')
+  else if (f.category) add('category_id = ?', f.category)
+  if (f.q) {
+    const like = `%${f.q.replace(/[\\%_]/g, '\\$&')}%`
+    const amount = Number(f.q.replace(/[₹,\s]/g, ''))
+    if (f.q.trim() && Number.isFinite(amount)) add(`(description LIKE ? ESCAPE '\\' OR abs(amount) = ?)`, like, Math.round(amount * 100))
+    else add(`(description LIKE ? ESCAPE '\\' OR merchant LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\')`, like, like, like)
+  }
+  const sql = where.join(' AND ')
+  const total = db.prepare(`SELECT count(*) AS n, coalesce(sum(max(amount, 0)), 0) AS came, coalesce(-sum(min(amount, 0)), 0) AS went FROM transactions WHERE ${sql}`).get(...values) as Row
+  const rows = db.prepare(`SELECT * FROM transactions WHERE ${sql} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`).all(...values, f.limit ?? 100, f.offset ?? 0) as Row[]
+  return {
+    count: Number(total.n), in: Number(total.came), out: Number(total.went),
+    rows: rows.map((r): Transaction => ({
+      id: Number(r.id), accountId: Number(r.account_id), date: String(r.date), description: String(r.description), merchant: String(r.merchant),
+      amount: Number(r.amount), categoryId: num(r.category_id), note: text(r.note), manual: String(r.fingerprint).startsWith('manual:'),
+    })),
+  }
+}
