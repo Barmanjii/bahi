@@ -35,7 +35,8 @@ export function AddEntry() {
 }
 
 export function EditEntry({ entry }: { entry: Transaction }) {
-  const { setup, changed, say, close } = useLedger()
+  const { setup, close } = useLedger()
+  const act = useAct()
   const [everywhere, setEverywhere] = useState(false)
   const [side, setSide] = useState<'out' | 'in'>(entry.amount < 0 ? 'out' : 'in')
   const account = setup.accounts.find((a) => a.id === entry.accountId)
@@ -49,7 +50,7 @@ export function EditEntry({ entry }: { entry: Transaction }) {
         const fixed = amount === null ? {} : { amount: side === 'out' ? -amount : amount, date: str(f, 'date'), description: str(f, 'description'), accountId: idIn(f, 'account') }
         return api(`transactions/${entry.id}`, 'PATCH', { ...fixed, categoryId: idIn(f, 'category'), note: str(f, 'note'), everywhere })
       }}
-        extra={<button type="button" className="danger" onClick={async () => { if (await attempt(() => api(`transactions/${entry.id}`, 'DELETE'), say)) { changed(); say('Entry deleted'); close() } }}>Delete entry</button>}>
+        extra={<button type="button" className="danger" onClick={async () => { if (await act(() => api(`transactions/${entry.id}`, 'DELETE'), 'Entry deleted')) close() }}>Delete entry</button>}>
         {entry.manual && <>
           <SideSwitch side={side} setSide={setSide} />
           <Field label="Amount"><AmountInput name="amount" value={Math.abs(entry.amount)} required /></Field>
@@ -70,8 +71,19 @@ export async function attempt(work: () => Promise<unknown>, say: (t: string) => 
   try { await work(); return true } catch (e) { say((e as Error).message); return false }
 }
 
+/** Does something, then refreshes the page and says it is done, or says why it failed. */
+export function useAct() {
+  const { changed, say } = useLedger()
+  return async (work: () => Promise<unknown>, done: string) => {
+    const worked = await attempt(work, say)
+    if (worked) { changed(); say(done) }
+    return worked
+  }
+}
+
 export function EditAccount({ account }: { account?: Account }) {
-  const { changed, say, close } = useLedger()
+  const { close } = useLedger()
+  const act = useAct()
   const [kind, setKind] = useState(account?.kind ?? 'bank')
   const [sure, setSure] = useState(false)
   return (
@@ -79,7 +91,7 @@ export function EditAccount({ account }: { account?: Account }) {
       <Form action={account ? 'Save account' : 'Add account'} done={account ? 'Account saved' : 'Account added'} writes={(f) => ({ name: str(f, 'name') ?? '' })} save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
         name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
       })} extra={account && (sure
-        ? <button type="button" className="danger" onClick={async () => { if (await attempt(() => api(`accounts/${account.id}`, 'DELETE'), say)) { changed(); say('Account deleted'); close() } }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
+        ? <button type="button" className="danger" onClick={async () => { if (await act(() => api(`accounts/${account.id}`, 'DELETE'), 'Account deleted')) close() }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
         : <button type="button" className="danger" onClick={() => setSure(true)}>Delete account</button>)}>
         <Field label="Name" wide><input name="name" defaultValue={account?.name} required maxLength={60} autoFocus={!account} autoComplete="off" /></Field>
         <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value as Account['kind'])}><option value="bank">Bank account</option><option value="card">Credit card</option><option value="cash">Cash</option></select></Field>
@@ -145,7 +157,8 @@ export function AddPayment({ loanId, title }: { loanId: number; title: string })
 }
 
 export function EditCategory({ category }: { category?: Category }) {
-  const { setup, changed, say, close } = useLedger()
+  const { setup, close } = useLedger()
+  const act = useAct()
   const [into, setInto] = useState('')
   return (
     <Dialog title={category?.name ?? 'Add a category'}>
@@ -161,7 +174,7 @@ export function EditCategory({ category }: { category?: Category }) {
             <option value="">Choose a category</option>
             {setup.categories.filter((c) => c.id !== category.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button type="button" disabled={!into} onClick={async () => { if (await attempt(() => api(`categories/${category.id}/merge`, 'POST', { into: Number(into) }), say)) { changed(); say('Categories merged'); close() } }}>Merge</button>
+          <button type="button" disabled={!into} onClick={async () => { if (await act(() => api(`categories/${category.id}/merge`, 'POST', { into: Number(into) }), 'Categories merged')) close() }}>Merge</button>
         </div>
       )}
     </Dialog>

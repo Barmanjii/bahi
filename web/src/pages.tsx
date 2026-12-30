@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { addMonths, daysBetween } from '../../shared/dates.ts'
+import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Account, AppRow, Bill, Due, ImportedFile, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText } from './dialogs.tsx'
-import { api, day, go, inBook, monthName, rupees, useData } from './lib.ts'
+import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { api, day, go, inBook, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, LoansThread, MonthThread, YearThread } from './thread.tsx'
 import { CategoryOptions, Empty, KINDS, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
@@ -66,7 +66,8 @@ function Side({ title, groups, total, month, empty, children }: { title: string;
 }
 
 function DueList({ dues }: { dues: Due[] }) {
-  const { setup, changed, say } = useLedger()
+  const { setup } = useLedger()
+  const act = useAct()
   const account = (id: number | null) => setup.accounts.find((a) => a.id === id)?.name
   const when = (d: Due) => {
     const n = daysBetween(setup.today, d.date)
@@ -81,7 +82,7 @@ function DueList({ dues }: { dues: Due[] }) {
             <span className="when">{when(d)}</span>
             <span className="what">{d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
             <span className="how-much"><Money paise={d.amount} />
-              {d.kind === 'bill' && <button className="small" onClick={async () => { if (await attempt(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), say)) { changed(); say('Bill marked as paid') } }}>Mark paid</button>}
+              {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
             </span>
           </li>
         ))}
@@ -89,7 +90,7 @@ function DueList({ dues }: { dues: Due[] }) {
   )
   return (
     <aside className="dues">
-      <h2>To pay by {day(new Date(Date.parse(setup.today) + 31 * 864e5).toISOString().slice(0, 10), setup.today)}</h2>
+      <h2>To pay by {day(addDays(setup.today, 31), setup.today)}</h2>
       {dues.length === 0 ? <p className="hint">Nothing due. Add card bills and loans to see them here before they are late.</p> : <p className="dues-total"><Money paise={sum(fromBank)} /></p>}
       {list(fromBank)}
       {onCard.length > 0 && <details>
@@ -131,34 +132,22 @@ export function MonthPage({ route }: { route: Route }) {
     <div className="notes">{notes}</div>
   </Side>
   const outSide = <Side title="Money out" groups={[{ name: 'Spending', lines: data.spend, total: t.spend }, { name: 'Loan repayments', lines: data.loan, total: t.loan }, { name: 'Invested', lines: data.invest, total: t.invest }]} total={t.spend + t.loan + t.invest} month={month} empty="Nothing spent this month." />
+  const leftLabel = t.left < 0 ? 'Short by' : running ? 'Left so far this month' : 'Left over'
   const head = (
     <PageHead key={data.month} title={<>{monthName(month)} <span>{month.slice(0, 4)}</span></>} tools={<Stepper label="month" back={step(-1)} next={step(1)} />}
-      label={t.left < 0 ? 'Short by' : running ? 'Left so far this month' : 'Left over'} figure={Math.abs(t.left)} facts={[['Came in', rupees(t.in)], ['Went out', rupees(t.spend + t.loan + t.invest)]]}>
+      label={leftLabel} figure={Math.abs(t.left)} facts={[['Came in', rupees(t.in)], ['Went out', rupees(t.spend + t.loan + t.invest)]]}>
       <MonthThread view={data} />
     </PageHead>
-  )
-  if (threaded) return (
-    <>
-      {head}
-      <div className="spread">
-        <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}><div className="sides">{outSide}{inSide}</div><Leaf month={data.month} /></article>
-        <DueList dues={data.dues} />
-      </div>
-    </>
   )
   return (
     <>
       {head}
-      <div className="month-grid">
+      <div className={threaded ? 'spread' : 'month-grid'}>
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
-          <div className="sides">
-            {inSide}
-            {outSide}
-          </div>
-          <div className={t.left < 0 ? 'balance short' : 'balance'}>
-            <span>{t.left < 0 ? 'Short by' : running ? 'Left so far' : 'Left over'}</span>
-            <strong><Money paise={Math.abs(t.left)} /></strong>
-          </div>
+          <div className="sides">{threaded ? <>{outSide}{inSide}</> : <>{inSide}{outSide}</>}</div>
+          {threaded ? <Leaf month={data.month} /> : (
+            <div className={t.left < 0 ? 'balance short' : 'balance'}><span>{leftLabel}</span><strong><Money paise={Math.abs(t.left)} /></strong></div>
+          )}
         </article>
         <DueList dues={data.dues} />
       </div>
@@ -203,9 +192,9 @@ function Standing() {
 }
 
 function PastBill({ bill }: { bill: Bill }) {
-  const { setup, changed, say } = useLedger()
+  const { setup } = useLedger()
+  const act = useAct()
   const late = (bill.paidOn ?? setup.today) > bill.dueDate
-  const act = async (work: () => Promise<unknown>, done: string) => { if (await attempt(work, say)) { changed(); say(done) } }
   return (
     <li><Money paise={bill.total} /><span className={late ? 'late-bill' : ''}>{bill.paidOn ? `Paid ${day(bill.paidOn, setup.today)}${late ? ', late' : ''}` : `Unpaid, was due ${day(bill.dueDate, setup.today)}`}</span>
       {bill.marked && <button className="link" onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: false }), 'Bill marked as not paid')}>Not paid</button>}
@@ -214,7 +203,8 @@ function PastBill({ bill }: { bill: Bill }) {
 }
 
 export function AccountsPage() {
-  const { setup, open, changed, say } = useLedger()
+  const { setup, open } = useLedger()
+  const act = useAct()
   const card = (a: Account) => {
     const bill = setup.bills.find((b) => b.accountId === a.id && !b.paidOn)
     const past = setup.bills.filter((b) => b.accountId === a.id && b !== bill)
@@ -229,7 +219,7 @@ export function AccountsPage() {
           <div><dt>Limit used</dt><dd>{a.creditLimit && a.sinceBill !== null ? `${Math.max(0, Math.round((used / a.creditLimit) * 100))}% of ${rupees(a.creditLimit)}` : a.creditLimit ? 'Add a bill to see' : 'Add the limit to see'}</dd></div>
         </dl>
         <p className="row-actions">
-          {bill && <button onClick={async () => { if (await attempt(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), say)) { changed(); say('Bill marked as paid') } }}>Mark paid</button>}
+          {bill && <button onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
           <button onClick={() => open(<AddBill accountId={a.id} />)}>Add bill</button>
           <button onClick={() => go('transactions', { account: a.id })}>See entries</button>
         </p>
@@ -319,8 +309,6 @@ export function TransactionsPage({ route }: { route: Route }) {
   )
 }
 
-const EVERY = { week: 'week', month: 'month', year: 'year' }
-
 /** The map of which app charges which card or account. */
 export function AppsPage() {
   const { setup, version } = useLedger()
@@ -343,7 +331,7 @@ export function AppsPage() {
             <ul>{rows.map((r) => (
               <li key={r.merchant}><button className="app" onClick={() => go('transactions', { account: r.accountId, q: r.merchant })}>
                 <span className="app-name">{r.merchant}<small>{r.next < setup.today ? 'Was expected' : 'Next'} around {day(r.next, setup.today)}</small></span>
-                <span className="app-cost"><Money paise={r.usual} /><small>a {EVERY[r.every]}</small></span>
+                <span className="app-cost"><Money paise={r.usual} /><small>a {r.every}</small></span>
                 {Math.abs(r.change) >= r.usual * 0.05 && <span className={r.change > 0 ? 'moved-up' : 'moved-down'}>{r.change > 0 ? 'Went up' : 'Went down'} by {rupees(Math.abs(r.change))} on {day(r.last, setup.today)}</span>}
               </button></li>
             ))}</ul>
@@ -352,7 +340,7 @@ export function AppsPage() {
       </div>
       {stopped.length > 0 && (
         <details className="block"><summary>Stopped charging ({stopped.length})</summary>
-          <div className="scroll"><table className="sheet"><tbody>{stopped.map((r) => <tr key={`${r.accountId}${r.merchant}`}><td>{r.merchant}</td><td>{setup.accounts.find((a) => a.id === r.accountId)?.name}</td><td className="right"><Money paise={r.usual} /> a {EVERY[r.every]}</td><td className="right">Last on {day(r.last, setup.today)}</td></tr>)}</tbody></table></div>
+          <div className="scroll"><table className="sheet"><tbody>{stopped.map((r) => <tr key={`${r.accountId}${r.merchant}`}><td>{r.merchant}</td><td>{setup.accounts.find((a) => a.id === r.accountId)?.name}</td><td className="right"><Money paise={r.usual} /> a {r.every}</td><td className="right">Last on {day(r.last, setup.today)}</td></tr>)}</tbody></table></div>
         </details>
       )}
       <p className="hint block">Worked out from payments already made. A new autopay shows up after it has charged a few times.</p>
@@ -361,7 +349,8 @@ export function AppsPage() {
 }
 
 function LoanCard({ loan }: { loan: Loan }) {
-  const { setup, open, changed, say } = useLedger()
+  const { setup, open } = useLedger()
+  const act = useAct()
   const [extra, setExtra] = useState(1000)
   const [sure, setSure] = useState(false)
   const repaid = loan.payments.reduce((s, p) => s + p.amount, 0)
@@ -394,11 +383,11 @@ function LoanCard({ loan }: { loan: Loan }) {
           <p>Ends <b>{plan.monthsSaved} {plan.monthsSaved === 1 ? 'month' : 'months'} sooner</b> and saves <b>{rupees(plan.interestSaved)}</b> in interest, before any charge your bank takes for early payment.</p>
         </div>
       )}
-      {loan.payments.length > 0 && <details><summary>{loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payments' : 'Payments'} ({rupees(repaid)})</summary><ul className="simple">{loan.payments.map((p) => <li key={p.id}><span>{day(p.date, setup.today)}</span><Money paise={p.amount} /><button className="link" onClick={async () => { if (await attempt(() => api(`loan_payments/${p.id}`, 'DELETE'), say)) changed() }}>Remove</button></li>)}</ul></details>}
+      {loan.payments.length > 0 && <details><summary>{loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payments' : 'Payments'} ({rupees(repaid)})</summary><ul className="simple">{loan.payments.map((p) => <li key={p.id}><span>{day(p.date, setup.today)}</span><Money paise={p.amount} /><button className="link" onClick={() => act(() => api(`loan_payments/${p.id}`, 'DELETE'), 'Payment removed')}>Remove</button></li>)}</ul></details>}
       <p className="row-actions">
         <button onClick={() => open(<AddPayment loanId={loan.id} title={loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payment' : 'Payment'} />)}>{loan.direction === 'lent' ? 'Add money returned' : terms ? 'Add extra payment' : 'Add payment'}</button>
         <button onClick={() => open(<EditLoan loan={loan} />)}>Edit</button>
-        {sure ? <button className="danger" onClick={async () => { if (await attempt(() => api(`loans/${loan.id}`, 'DELETE'), say)) { changed(); say('Loan deleted') } }}>Yes, delete this loan</button> : <button className="danger" onClick={() => setSure(true)}>Delete</button>}
+        {sure ? <button className="danger" onClick={() => act(() => api(`loans/${loan.id}`, 'DELETE'), 'Loan deleted')}>Yes, delete this loan</button> : <button className="danger" onClick={() => setSure(true)}>Delete</button>}
       </p>
     </article>
   )
@@ -424,13 +413,12 @@ export function LoansPage() {
 export function YearPage({ route }: { route: Route }) {
   const { setup, version } = useLedger()
   const threaded = useThreadStyle()
-  const april = localStorage.getItem('year') === 'april'
+  const [april, setApril] = useState(() => localStorage.getItem('year') === 'april')
   const holds = (month: string) => String(Number(month.slice(0, 4)) - (april && month.slice(5) < '04' ? 1 : 0))
   const years = [...new Set(setup.months.map(holds))]
-  const [, redraw] = useState(0)
   const year = route.params.get('y') ?? holds(setup.today.slice(0, 7))
   const { data, error } = useData<YearView>(`year/${year}?first=${april ? 4 : 1}`, version)
-  const start = (from: string) => { localStorage.setItem('year', from); redraw((n) => n + 1); go('year') }
+  const start = (from: string) => { localStorage.setItem('year', from); setApril(from === 'april'); go('year') }
   if (error) return <Problem text={error} />
   if (!data) return null
   const step = (by: number) => { const y = String(Number(year) + by); return years.includes(y) ? () => go('year', { y }) : null }
@@ -454,7 +442,7 @@ export function YearPage({ route }: { route: Route }) {
         <YearChart view={data} />
         <section className="block"><h2>Month by month, in rupees</h2>
           <div className="scroll"><table className="sheet year-table">
-            <thead><tr><th>Item</th>{data.months.map((m) => <th key={m.month} className="right">{m.hasData ? <button className="link" onClick={() => go('month', { m: m.month })}>{monthName(m.month).slice(0, 3)}</button> : monthName(m.month).slice(0, 3)}</th>)}<th className="right">Year</th></tr></thead>
+            <thead><tr><th>Item</th>{data.months.map((m) => <th key={m.month} className="right">{m.hasData ? <button className="link" onClick={() => go('month', { m: m.month })}>{monthShort(m.month)}</button> : monthShort(m.month)}</th>)}<th className="right">Year</th></tr></thead>
             <tbody>
               <tr className="strong"><th>Money in</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.in, m.hasData)}</td>)}<td className="right">{cell(total.in, true)}</td></tr>
               {data.categories.map((c) => {
@@ -473,12 +461,13 @@ export function YearPage({ route }: { route: Route }) {
 }
 
 function Loaded({ file }: { file: ImportedFile }) {
-  const { setup, changed, say } = useLedger()
+  const { setup } = useLedger()
+  const act = useAct()
   const [sure, setSure] = useState(false)
   const entries = `${file.count.toLocaleString('en-IN')} ${file.count === 1 ? 'entry' : 'entries'}`
   return (
     <li><b>{file.name}</b><span>{entries}, added {day(file.addedOn, setup.today)}</span>
-      {sure ? <button className="small danger" onClick={async () => { if (await attempt(() => api(`imports/${file.id}`, 'DELETE'), say)) { changed(); say('Statement removed') } }}>Yes, remove its {entries}</button>
+      {sure ? <button className="small danger" onClick={() => act(() => api(`imports/${file.id}`, 'DELETE'), 'Statement removed')}>Yes, remove its {entries}</button>
         : <button className="link" onClick={() => setSure(true)}>Remove</button>}</li>
   )
 }

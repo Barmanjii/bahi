@@ -58,15 +58,20 @@ export function schedule(loan: LoanTerms, extras: ExtraPayment[] = [], everyMont
   return balance > 0 ? [] : rows
 }
 
+/** What is left of a loan on a date, read from its schedule. */
+export function leftOn(loan: LoanTerms, extras: ExtraPayment[], rows: Instalment[], on: string): number {
+  const byEmi = rows.reduce((s, r) => (r.date <= on ? s + r.paid - r.interest : s), 0)
+  const byExtras = extras.reduce((s, e) => (e.date <= on ? s + e.amount : s), 0)
+  return Math.max(0, loan.principal - byEmi - byExtras)
+}
+
 /** Where a loan stands on a date, taking every EMI due before then as paid. */
 export function loanStatus(loan: LoanTerms, extras: ExtraPayment[], on: string): LoanStatus {
   const rows = schedule(loan, extras)
-  const extraPaid = extras.filter((e) => e.date <= on).reduce((s, e) => s + e.amount, 0)
   const past = rows.filter((r) => r.date <= on)
   const ahead = rows.filter((r) => r.date > on)
   const paidInterest = past.reduce((s, r) => s + r.interest, 0)
-  const paidByEmi = past.reduce((s, r) => s + r.paid - r.interest, 0)
-  const outstanding = Math.max(0, loan.principal - paidByEmi - extraPaid)
+  const outstanding = leftOn(loan, extras, rows, on)
   return {
     outstanding,
     paidPrincipal: loan.principal - outstanding,
