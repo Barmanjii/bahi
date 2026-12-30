@@ -119,6 +119,6 @@ function fillShop(db: DatabaseSync) {
 export function demoShelf(): Shelf {
   const shelf = new Shelf(null)
   fillDemo(shelf.get(shelf.create('Home', 'personal', DESIGNS[0].look).id)!.db)
-  fillShop(shelf.get(shelf.create('Lunch box business', 'business', DESIGNS[1].look).id)!.db)
+  fillShop(shelf.get(shelf.create('Lunch box business', 'business', DESIGNS.find((d) => d.name === 'Office ledger')!.look).id)!.db)
   return shelf
 }

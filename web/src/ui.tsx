@@ -11,6 +11,25 @@ export interface Ledger { books: Book[]; book: Book; reload: () => Promise<void>
 export const LedgerContext = createContext<Ledger>(null!)
 export const useLedger = () => useContext(LedgerContext)
 
+/** True when the open book uses the living thread style. */
+export const useThreadStyle = () => drawn(useLedger().book.look).style === 'thread'
+
+/** The top of a page. In the thread style its main figure is set large in gold. */
+export function PageHead({ title, tools, label, figure, facts = [], children }: { title: ReactNode; tools?: ReactNode; label?: string; figure?: number | null; facts?: [string, string][]; children?: ReactNode }) {
+  if (!useThreadStyle()) return <header className="page-head"><h1>{title}</h1>{tools}</header>
+  const big = figure !== undefined && figure !== null
+  return (
+    <div className={big ? 'weave' : 'weave plain-head'}>
+      <header>
+        <div className="weave-title"><h1>{title}</h1>{tools}</div>
+        {big && <p className="left"><span>{label}</span><strong className="foil">{rupees(figure)}</strong></p>}
+        {facts.length > 0 && <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      </header>
+      {children}
+    </div>
+  )
+}
+
 /** An amount set in figures that line up in columns. */
 export const Money = ({ paise, exact = false, sign = false }: { paise: number; exact?: boolean; sign?: boolean }) =>
   <span className="money">{sign && paise > 0 ? '+' : ''}{rupees(paise, exact)}</span>

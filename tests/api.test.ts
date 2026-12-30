@@ -164,3 +164,14 @@ test('demo data fills every screen', async () => {
   const m: MonthView = (await call('GET', `/api/month/${setup.months.at(-2)}`)).json
   assert.ok(m.dues.length >= 4 && m.totals.left > 0 && m.hiddenCardSpend === 0)
 })
+
+test('the bank line follows known accounts only, and ends on their real balance', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: 'Date,Account,Description,Amount\n2026-10-30,Bank,Before,-100\n2026-11-02,Bank,Pay,500\n2026-11-02,Bank,Tea,-20\n2026-11-03,Other,Hidden,-900' })
+  assert.deepEqual((await call('GET', '/api/month/2026-11')).json.bank, [])
+  const { id } = (await call('GET', '/api/setup')).json.accounts.find((a: any) => a.name === 'Bank')
+  await call('PUT', `/api/accounts/${id}`, { name: 'Bank', kind: 'bank', openingBalance: 100000 })
+  const { bank } = (await call('GET', '/api/month/2026-11')).json
+  assert.equal(bank.length, 30)
+  assert.deepEqual([bank[0].balance, bank[1], bank[29].balance], [90000, { balance: 138000, in: 50000, out: 2000, top: 'Pay' }, 138000])
+})

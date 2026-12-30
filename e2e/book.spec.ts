@@ -11,9 +11,10 @@ test('the pen follows the writing, then lifts away', async ({ page }) => {
   await startEntry(page)
   const pen = page.locator('.writing-pen')
   await expect(pen).toHaveAttribute('data-down', '')
-  const field = (await page.getByLabel('What it was for').boundingBox())!, nib = (await pen.boundingBox())!
-  expect(nib.x).toBeGreaterThan(field.x + 60)
-  expect(nib.x).toBeLessThan(field.x + field.width)
+  const field = (await page.getByLabel('What it was for').boundingBox())!
+  // The pen glides to each letter, so give it a moment to arrive.
+  await expect.poll(async () => (await pen.boundingBox())!.x, { intervals: [30], timeout: 800 }).toBeGreaterThan(field.x + 60)
+  expect((await pen.boundingBox())!.x).toBeLessThan(field.x + field.width)
   await expect(pen).not.toHaveAttribute('data-down')
 })
 

@@ -34,7 +34,7 @@ Open <http://localhost:4321>.
 | Recurring charges | Detected from transactions, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
-| Appearance | Cover colour, paper, ink, pen and lettering per book, a plain digital style, light and dark themes. |
+| Appearance | Cover colour, paper, ink, pen and lettering per book, gold thread, paper book and digital styles, light and dark themes. |
 | Backup | JSON export and restore per book. |
 
 ![Appearance settings](docs/looks.png)

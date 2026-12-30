@@ -7,10 +7,9 @@ import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
 import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText } from './dialogs.tsx'
 import { api, day, go, inBook, monthName, rupees, useData } from './lib.ts'
-import { drawn } from '../../shared/look.ts'
-import { Leaf, Weave } from './thread.tsx'
 import type { Route } from './lib.ts'
-import { CategoryOptions, Empty, KINDS, Money, Problem, useLedger } from './ui.tsx'
+import { Leaf, LoansThread, MonthThread, YearThread } from './thread.tsx'
+import { CategoryOptions, Empty, KINDS, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 /** Back and forward through months, also with the arrow keys. */
 function Stepper({ label, back, next }: { label: string; back: (() => void) | null; next: (() => void) | null }) {
@@ -103,7 +102,8 @@ function DueList({ dues }: { dues: Due[] }) {
 }
 
 export function MonthPage({ route }: { route: Route }) {
-  const { setup, version, open, book } = useLedger()
+  const { setup, version, open } = useLedger()
+  const threaded = useThreadStyle()
   const month = route.params.get('m') ?? setup.months.filter((m) => m <= setup.today.slice(0, 7)).at(-1)!
   const { data, error } = useData<MonthView>(`month/${month}`, version)
   const step = (by: number) => { const m = addMonths(month, by); return setup.months.includes(m) ? () => go('month', { m }) : null }
@@ -127,15 +127,19 @@ export function MonthPage({ route }: { route: Route }) {
         </>
   )
   const inSide = <Side title="Money in" groups={[{ lines: data.income, total: t.in }]} total={t.in} month={month} empty="No income recorded this month.">
-    {drawn(book.look).style !== 'thread' && <PaceChart view={data} />}
+    {!threaded && <PaceChart view={data} />}
     <div className="notes">{notes}</div>
   </Side>
   const outSide = <Side title="Money out" groups={[{ name: 'Spending', lines: data.spend, total: t.spend }, { name: 'Loan repayments', lines: data.loan, total: t.loan }, { name: 'Invested', lines: data.invest, total: t.invest }]} total={t.spend + t.loan + t.invest} month={month} empty="Nothing spent this month." />
-  if (drawn(book.look).style === 'thread') return (
+  const head = (
+    <PageHead key={data.month} title={<>{monthName(month)} <span>{month.slice(0, 4)}</span></>} tools={<Stepper label="month" back={step(-1)} next={step(1)} />}
+      label={t.left < 0 ? 'Short by' : running ? 'Left so far this month' : 'Left over'} figure={Math.abs(t.left)} facts={[['Came in', rupees(t.in)], ['Went out', rupees(t.spend + t.loan + t.invest)]]}>
+      <MonthThread view={data} />
+    </PageHead>
+  )
+  if (threaded) return (
     <>
-      <Weave key={data.month} view={data}>
-        <div className="weave-title"><h1>{monthName(month)} <span>{month.slice(0, 4)}</span></h1><Stepper label="month" back={step(-1)} next={step(1)} /></div>
-      </Weave>
+      {head}
       <div className="spread">
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}><div className="sides">{outSide}{inSide}</div><Leaf month={data.month} /></article>
         <DueList dues={data.dues} />
@@ -144,10 +148,7 @@ export function MonthPage({ route }: { route: Route }) {
   )
   return (
     <>
-      <header className="page-head">
-        <h1>{monthName(month)} <span>{month.slice(0, 4)}</span></h1>
-        <Stepper label="month" back={step(-1)} next={step(1)} />
-      </header>
+      {head}
       <div className="month-grid">
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
           <div className="sides">
@@ -176,18 +177,25 @@ function Start() {
 }
 
 /** What is held against what is owed, using only numbers the app actually has. */
-function Standing() {
+function useStanding() {
   const { setup } = useLedger()
   const open = setup.accounts.filter((a) => !a.closed)
-  const known = open.filter((a) => a.kind !== 'card' && a.balance !== null)
-  const cards = setup.bills.filter((b) => !b.paidOn).reduce((s, b) => s + b.total - b.paid, 0) + open.reduce((s, a) => s + Math.max(0, a.sinceBill ?? 0), 0)
-  const loans = setup.loans.filter((l) => l.direction === 'borrowed')
-    .reduce((s, l) => s + Math.max(0, l.emi ? loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).outstanding : l.principal - l.payments.reduce((p, x) => p + x.amount, 0)), 0)
-  const missing = open.filter((a) => a.kind !== 'card').length - known.length
-  if (!known.length && !cards && !loans) return null
+  const banks = open.filter((a) => a.kind !== 'card'), known = banks.filter((a) => a.balance !== null)
+  return {
+    held: known.length ? known.reduce((s, a) => s + a.balance!, 0) : null,
+    missing: known.length ? banks.length - known.length : 0,
+    cards: setup.bills.filter((b) => !b.paidOn).reduce((s, b) => s + b.total - b.paid, 0) + open.reduce((s, a) => s + Math.max(0, a.sinceBill ?? 0), 0),
+    loans: setup.loans.filter((l) => l.direction === 'borrowed')
+      .reduce((s, l) => s + Math.max(0, l.emi ? loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).outstanding : l.principal - l.payments.reduce((p, x) => p + x.amount, 0)), 0),
+  }
+}
+
+function Standing() {
+  const { held, missing, cards, loans } = useStanding()
+  if (held === null && !cards && !loans) return null
   return (
     <dl className="standing">
-      <div><dt>In your accounts</dt><dd>{known.length ? <Money paise={known.reduce((s, a) => s + a.balance!, 0)} /> : 'Not known yet'}</dd>{known.length > 0 && missing > 0 && <small>{missing} without an opening balance</small>}</div>
+      <div><dt>In your accounts</dt><dd>{held !== null ? <Money paise={held} /> : 'Not known yet'}</dd>{missing > 0 && <small>{missing} without an opening balance</small>}</div>
       <div><dt>Owed on cards</dt><dd><Money paise={cards} /></dd></div>
       <div><dt>Owed on loans</dt><dd><Money paise={loans} /></dd></div>
     </dl>
@@ -229,13 +237,15 @@ export function AccountsPage() {
       </li>
     )
   }
+  const threaded = useThreadStyle(), stand = useStanding()
   const open_ = setup.accounts.filter((a) => !a.closed), closed = setup.accounts.filter((a) => a.closed)
   const banks = open_.filter((a) => a.kind !== 'card'), cards = open_.filter((a) => a.kind === 'card')
   return (
     <>
-      <header className="page-head"><h1>Cards and accounts</h1><button className="primary" onClick={() => open(<EditAccount />)}>Add account or card</button></header>
+      <PageHead title="Cards and accounts" tools={<button className="primary" onClick={() => open(<EditAccount />)}>Add account or card</button>} figure={stand.held}
+        label={stand.missing ? `In your accounts, ${stand.missing} without an opening balance` : 'In your accounts'} facts={setup.accounts.length ? [['Owed on cards', rupees(stand.cards)], ['Owed on loans', rupees(stand.loans)]] : []} />
       {setup.accounts.length === 0 && <Empty title="No accounts yet"><p>Add each bank account and credit card you use. Only the last four digits are ever stored.</p></Empty>}
-      {setup.accounts.length > 0 && <Standing />}
+      {setup.accounts.length > 0 && !threaded && <Standing />}
       {cards.length > 0 && <section className="block"><h2>Credit cards</h2><ul className="cards">{cards.map(card)}</ul></section>}
       {banks.length > 0 && (
         <section className="block"><h2>Bank accounts and cash</h2>
@@ -276,7 +286,7 @@ export function TransactionsPage({ route }: { route: Route }) {
   const filtered = now.month || now.account || now.category || now.q
   return (
     <>
-      <header className="page-head"><h1>Transactions</h1></header>
+      <PageHead title="Transactions" />
       <div className="filters">
         <input ref={search} type="search" placeholder="Search a name, note or amount" aria-label="Search" title="Press / to search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Month" value={now.month} onChange={(e) => go('transactions', { ...now, month: e.target.value })}>
@@ -314,6 +324,7 @@ const EVERY = { week: 'week', month: 'month', year: 'year' }
 /** The map of which app charges which card or account. */
 export function AppsPage() {
   const { setup, version } = useLedger()
+  const threaded = useThreadStyle()
   const { data, error } = useData<AppRow[]>('apps', version)
   if (error) return <Problem text={error} />
   if (!data) return null
@@ -322,7 +333,8 @@ export function AppsPage() {
   const groups = setup.accounts.map((a) => ({ account: a, rows: active.filter((r) => r.accountId === a.id) })).filter((g) => g.rows.length)
   return (
     <>
-      <header className="page-head"><h1>Repeating charges</h1>{active.length > 0 && <p className="head-note">About <b>{rupees(monthly(active))}</b> a month</p>}</header>
+      <PageHead title="Repeating charges" tools={!threaded && active.length > 0 && <p className="head-note">About <b>{rupees(monthly(active))}</b> a month</p>}
+        label="About this much every month" figure={active.length ? Math.round(monthly(active)) : null} facts={active.length ? [['Charges', String(active.length)], ['In a year', rupees(Math.round(monthly(active) * 12))]] : []} />
       {data.length === 0 && <Empty title="No repeating charges found yet"><p>Three monthly payments to the same app, at about the same price, are enough to show up here.</p></Empty>}
       <div className="app-map">
         {groups.map(({ account, rows }) => (
@@ -394,10 +406,14 @@ function LoanCard({ loan }: { loan: Loan }) {
 
 export function LoansPage() {
   const { setup, open } = useLedger()
+  const { loans } = useStanding()
   const owed = setup.loans.filter((l) => l.direction === 'borrowed'), lent = setup.loans.filter((l) => l.direction === 'lent')
   return (
     <>
-      <header className="page-head"><h1>Loans</h1><button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button></header>
+      <PageHead title="Loans" tools={<button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button>} label="Left to repay" figure={owed.length ? loans : null}
+        facts={owed.length ? [['Every month', rupees(owed.reduce((s, l) => s + (l.emi && loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).instalmentsLeft ? l.emi : 0), 0))]] : []}>
+        {owed.length > 0 && <LoansThread loans={owed} />}
+      </PageHead>
       {setup.loans.length === 0 && <Empty title="No loans added"><p>Add bank loans, EMIs, and money borrowed from or lent to friends. You will see what is left, when it ends, and what paying extra saves.</p></Empty>}
       {owed.length > 0 && <section className="block"><h2>You owe</h2><div className="loans">{owed.map((l) => <LoanCard key={l.id} loan={l} />)}</div><p className="hint">Every EMI due up to today is taken as paid.</p></section>}
       {lent.length > 0 && <section className="block"><h2>Owed to you</h2><div className="loans">{lent.map((l) => <LoanCard key={l.id} loan={l} />)}</div></section>}
@@ -407,6 +423,7 @@ export function LoansPage() {
 
 export function YearPage({ route }: { route: Route }) {
   const { setup, version } = useLedger()
+  const threaded = useThreadStyle()
   const april = localStorage.getItem('year') === 'april'
   const holds = (month: string) => String(Number(month.slice(0, 4)) - (april && month.slice(5) < '04' ? 1 : 0))
   const years = [...new Set(setup.months.map(holds))]
@@ -424,14 +441,16 @@ export function YearPage({ route }: { route: Route }) {
   const cell = (v: number, has: boolean) => (has ? (v ? Math.round(v / 100).toLocaleString('en-IN').replace('-', '−') : '0') : '')
   return (
     <>
-      <header className="page-head"><h1>{data.label}</h1>
-        <div className="head-tools">
+      <PageHead key={`${data.label}${april}`} title={data.label} label={left < 0 ? 'Short by' : year === holds(setup.today.slice(0, 7)) ? 'Kept so far this year' : 'Kept'} figure={count ? Math.abs(left) : null}
+        facts={count ? [['Came in', rupees(total.in)], ['Spent', rupees(total.spend)], ['To loans', rupees(total.loan)], ['Invested', rupees(total.invest)]] : []}
+        tools={<div className="head-tools">
           <div className="switch" role="group" aria-label="Year starts in"><button aria-pressed={!april} onClick={() => start('january')}>Jan to Dec</button><button aria-pressed={april} onClick={() => start('april')}>Apr to Mar</button></div>
           <Stepper label="year" back={step(-1)} next={step(1)} />
-        </div>
-      </header>
+        </div>}>
+        <YearThread view={data} />
+      </PageHead>
       {count === 0 ? <Empty title={`Nothing recorded in ${data.label}`} /> : <>
-        <p className="year-line">{rupees(total.in)} came in. {rupees(total.spend)} was spent, {rupees(total.loan)} went to loans and {rupees(total.invest)} was invested, {left < 0 ? <b>{rupees(-left)} more than came in</b> : <>leaving <b>{rupees(left)}</b></>}.</p>
+        {!threaded && <p className="year-line">{rupees(total.in)} came in. {rupees(total.spend)} was spent, {rupees(total.loan)} went to loans and {rupees(total.invest)} was invested, {left < 0 ? <b>{rupees(-left)} more than came in</b> : <>leaving <b>{rupees(left)}</b></>}.</p>}
         <YearChart view={data} />
         <section className="block"><h2>Month by month, in rupees</h2>
           <div className="scroll"><table className="sheet year-table">
@@ -468,22 +487,22 @@ export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t:
   const { setup, open, book, books } = useLedger()
   return (
     <>
-      <header className="page-head"><h1>Settings</h1></header>
-      <section className="block"><header className="block-head"><h2>Categories and monthly limits</h2><button onClick={() => open(<EditCategory />)}>Add category</button></header>
+      <PageHead title="Settings" />
+      <section className="block paper"><header className="block-head"><h2>Categories and monthly limits</h2><button onClick={() => open(<EditCategory />)}>Add category</button></header>
         <div className="cat-groups">{Object.entries(KINDS).map(([kind, label]) => (
           <div key={kind}><h3>{label}</h3><ul className="simple">{setup.categories.filter((c) => c.kind === kind).map((c) => <li key={c.id}><button className="link" onClick={() => open(<EditCategory category={c} />)}>{c.name}</button>{c.monthlyLimit && <span>{rupees(c.monthlyLimit)} a month</span>}</li>)}</ul></div>
         ))}</div>
       </section>
-      <section className="block"><header className="block-head"><h2>How {book.name} looks</h2><button onClick={() => open(<RenameBook />)}>Rename book</button></header>
+      <section className="block paper"><header className="block-head"><h2>How {book.name} looks</h2><button onClick={() => open(<RenameBook />)}>Rename book</button></header>
         <LookChooser />
         <h3 className="gap">Light or dark, for every book</h3>
         <div className="switch" role="group" aria-label="Theme">{[['', 'Match computer'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} aria-pressed={theme === v} onClick={() => setTheme(v)}>{l}</button>)}</div>
       </section>
-      <section className="block"><h2>Statements loaded</h2>
+      <section className="block paper"><h2>Statements loaded</h2>
         {setup.imports.length === 0 ? <p className="hint">Each statement you add is listed here, so a wrong one can be taken out again.</p>
           : <ul className="simple files">{setup.imports.map((i) => <Loaded key={i.id} file={i} />)}</ul>}
       </section>
-      <section className="block"><h2>Your data</h2>
+      <section className="block paper"><h2>Your data</h2>
         <p>Each book is one file on this computer. The file itself is not locked with a password, so keep disk encryption on. An export is not locked either.</p>
         <p className="row-actions"><a className="button" href={inBook('export')} download>Export everything</a><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button>{books.length > 1 && <button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button>}</p>
       </section>
