@@ -1,83 +1,98 @@
 # Bahi
 
-Your bank accounts, credit cards, spending and loans in one ledger that stays on your own computer.
+[![CI](https://github.com/Barmanjii/bahi/actions/workflows/ci.yml/badge.svg)](https://github.com/Barmanjii/bahi/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Barmanjii/bahi/actions/workflows/codeql.yml/badge.svg)](https://github.com/Barmanjii/bahi/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![The month page: money in on the left, money out on the right, and what is due next](docs/month.png)
+Self-hosted personal finance ledger for bank accounts, credit cards, spending and loans. It runs on your computer and stores data in SQLite files. Amounts are in Indian rupees.
 
-The look comes from the bahi khata, the red cloth-bound account book used across India. Each month is one page, with money in on the left and money out on the right.
+![Month page](docs/month.png)
 
-The red cover swings open when you start. What you write is in ink: a pen follows your typing, then writes the saved entry into the book. If your computer is set to reduce motion, the cover and pen stay still.
+## Requirements
 
-## Try it
+[Node.js](https://nodejs.org) 22.18 or later.
 
-You need [Node.js](https://nodejs.org) 22.18 or later. Nothing else has to be installed or compiled.
+## Quick start
 
 ```bash
+git clone https://github.com/Barmanjii/bahi.git
+cd bahi
 npm install
-npm run demo
+npm run demo   # sample data, kept in memory
+npm start      # your own ledger, saved in data/
 ```
 
-Open <http://localhost:4321>. The demo uses an invented person's money and forgets every change when it stops.
+Open <http://localhost:4321>.
 
-To keep your own ledger, run `npm start` instead. It is saved in `data/bahi.db`.
+## Features
 
-## What it does
-
-- **Month:** income, spending, loan repayments and investments on one page, with a limit for each category, spending compared with last month, and everything due in the next 31 days.
-- **Year:** twelve months side by side, from January or from April.
-- **Transactions:** search and filter everything. Sort a shop once and its past and future payments follow.
-- **Cards and accounts:** each card's bill, part payments, spending since the bill, limit used and earlier bills.
-- **Repeating charges:** which app or service charges which card or account, how much, how often, and when the price changed.
-- **Loans:** what is left, when it ends, the interest still to come, and what paying extra each month saves. It covers bank loans, card EMIs, and money borrowed from or lent to friends.
-
-![The loans page, with what is left on each loan and what paying extra saves](docs/loans.png)
-
-## Adding your data
-
-1. Add your accounts and cards. Only the last four digits are ever stored.
-2. Download a statement from your bank as CSV, or save an Excel statement as CSV.
-3. Choose **Add statement** and check the first few rows before saving.
-
-Loading the same statement twice adds nothing. A wrong one can be taken out again in Settings. PDF and Excel files cannot be read yet.
-
-## How it counts
-
-- Paying a card bill or moving money between your own accounts is not spending, so card purchases are never counted twice.
-- Borrowed money and money taken out of investments are not income.
-- If you paid a card bill but have not loaded that card's statement, the month says that spending is missing.
-- A balance stays blank until you give an opening balance. The app does not guess.
-- Every EMI due up to today is taken as paid.
-
-## Privacy
-
-- The app answers only to the computer it runs on. It has no login, so there is no setting to open it to a network.
-- It never asks for a bank login, and it makes no requests to the internet.
-- The ledger file and exports are not encrypted. Keep disk encryption on.
-- `.gitignore` leaves out the ledger, statements and backups, and the automatic checks fail if one is ever committed.
-
-Please do not attach real statements to an issue. Change the names and amounts first.
-
-## Working on it
-
-TypeScript throughout: React for the screens, [Hono](https://hono.dev) for the server, and the SQLite that comes with Node.
-
-| Folder | Holds |
+| Area | Details |
 | --- | --- |
-| `shared/` | Dates, loan maths, repeating charge detection, shared types |
-| `server/` | The API, the ledger file, statement reading, demo data |
-| `web/` | The screens |
-| `tests/`, `e2e/` | Unit tests and browser tests |
+| Month and year | Income, spending, loan repayments and investments. Category limits, comparison with last month, dues for the next 31 days. Calendar or April to March years. |
+| Transactions | Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
+| Cards | Bills, part payments, spending since the last bill, limit used. |
+| Recurring charges | Detected from transactions, with frequency, account and price changes. |
+| Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |
+| Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
+| Appearance | Cover colour, paper, ink, pen and lettering per book, a plain digital style, light and dark themes. |
+| Backup | JSON export and restore per book. |
+
+![Appearance settings](docs/looks.png)
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `4321` | Port on `127.0.0.1` |
+| `BAHI_DATA` | `./data` | Folder that holds the books, one `.db` file each |
+
+To back up, use **Settings > Export everything**, or copy the data folder while the app is stopped.
+
+## Importing statements
+
+Bahi reads CSV files. Save Excel statements as CSV first. PDF is not supported.
+
+1. Add the account or card under **Cards and accounts**.
+2. Choose **Add statement**, check the detected columns, and save.
+
+Importing the same file again adds nothing. Remove an import under **Settings > Statements loaded**.
+
+## Accounting rules
+
+- Card bill payments and transfers between your own accounts are not spending.
+- Borrowed money and withdrawn investments are not income.
+- A card bill paid without that card's statement loaded is reported as missing spending.
+- Balances are blank until an opening balance is set.
+- EMIs due up to today are treated as paid.
+
+## Security
+
+- The server listens on `127.0.0.1` only and has no login. Do not put it behind a public proxy.
+- Requests from other origins are rejected. The app makes no outbound requests.
+- Ledger files and exports are not encrypted. Use disk encryption.
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## Development
 
 ```bash
-npm run dev:server          # the API with demo data
-npm run dev                 # the screens, reloading as you edit
+npm run dev:server   # API with sample data, restarts on change
+npm run dev          # front end with hot reload
 npm run typecheck
 npm test
-npx playwright install chromium && npm run test:browser
+npx playwright install chromium
+npm run test:browser
 ```
 
-Money is always a whole number of paise, and dates are plain `YYYY-MM-DD` text.
+| Path | Contents |
+| --- | --- |
+| `server/` | HTTP API ([Hono](https://hono.dev)), SQLite storage, CSV import, sample data |
+| `web/` | React front end |
+| `shared/` | Types, date and loan calculations, appearance options |
+| `tests/`, `e2e/` | Unit and API tests, Playwright tests |
 
-## Licence
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-[MIT](LICENSE). The typefaces, Anek and Kalam, are under the SIL Open Font License.
+## License
+
+[MIT](LICENSE). The Anek and Kalam fonts are licensed under the SIL Open Font License.
