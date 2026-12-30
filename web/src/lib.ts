@@ -37,8 +37,19 @@ export function day(d: string, now: string): string {
   return `${Number(d.slice(8))} ${monthShort(d.slice(0, 7))}${d.slice(0, 4) === now.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`
 }
 
+let openBook = localStorage.getItem('book') ?? ''
+/** The book this tab has open. Another tab can have a different one open. */
+export const currentBook = () => openBook
+export const setCurrentBook = (id: string) => { openBook = id; localStorage.setItem('book', id) }
+
+/** The address of something in the open book. */
+export const inBook = (path: string) => `/api/book/${openBook}/${path}`
+
+/** Asks for something in the open book. */
+export const api = <T,>(path: string, method = 'GET', body?: unknown) => request<T>(`book/${openBook}/${path}`, method, body)
+
 /** Talks to the server on this computer, turning its errors into readable ones. */
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })

@@ -3,9 +3,10 @@ import type { ReactNode } from 'react'
 import { addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Account, AppRow, Bill, Due, ImportedFile, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
 import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText } from './dialogs.tsx'
-import { api, day, go, monthName, rupees, useData } from './lib.ts'
+import { api, day, go, inBook, monthName, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { CategoryOptions, Empty, KINDS, Money, Problem, useLedger } from './ui.tsx'
 
@@ -449,7 +450,7 @@ function Loaded({ file }: { file: ImportedFile }) {
 }
 
 export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t: string) => void }) {
-  const { setup, open } = useLedger()
+  const { setup, open, book, books } = useLedger()
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>
@@ -458,7 +459,9 @@ export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t:
           <div key={kind}><h3>{label}</h3><ul className="simple">{setup.categories.filter((c) => c.kind === kind).map((c) => <li key={c.id}><button className="link" onClick={() => open(<EditCategory category={c} />)}>{c.name}</button>{c.monthlyLimit && <span>{rupees(c.monthlyLimit)} a month</span>}</li>)}</ul></div>
         ))}</div>
       </section>
-      <section className="block"><h2>Look</h2>
+      <section className="block"><header className="block-head"><h2>How {book.name} looks</h2><button onClick={() => open(<RenameBook />)}>Rename book</button></header>
+        <LookChooser />
+        <h3 className="gap">Light or dark, for every book</h3>
         <div className="switch" role="group" aria-label="Theme">{[['', 'Match computer'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} aria-pressed={theme === v} onClick={() => setTheme(v)}>{l}</button>)}</div>
       </section>
       <section className="block"><h2>Statements loaded</h2>
@@ -466,8 +469,8 @@ export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t:
           : <ul className="simple files">{setup.imports.map((i) => <Loaded key={i.id} file={i} />)}</ul>}
       </section>
       <section className="block"><h2>Your data</h2>
-        <p>Everything is in one file on this computer. The file itself is not locked with a password, so keep disk encryption on. An export is not locked either.</p>
-        <p className="row-actions"><a className="button" href="/api/export" download>Export everything</a><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button></p>
+        <p>Each book is one file on this computer. The file itself is not locked with a password, so keep disk encryption on. An export is not locked either.</p>
+        <p className="row-actions"><a className="button" href={inBook('export')} download>Export everything</a><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button>{books.length > 1 && <button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button>}</p>
       </section>
     </>
   )

@@ -1,9 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { TEMPLATES } from '../shared/look.ts'
+import type { Template } from '../shared/look.ts'
 import type { CategoryKind } from '../shared/types.ts'
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
   kind TEXT NOT NULL CHECK (kind IN ('bank','card','cash')),
@@ -37,20 +40,39 @@ CREATE TABLE IF NOT EXISTS loan_payments (
 
 export const TABLES = ['loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
-const STARTER: [string, CategoryKind][] = [
-  ['Salary', 'income'], ['Interest and refunds', 'income'],
-  ['Rent', 'spend'], ['Groceries', 'spend'], ['Eating out', 'spend'], ['Fuel and travel', 'spend'],
-  ['Phone and utilities', 'spend'], ['Subscriptions', 'spend'], ['Shopping', 'spend'], ['Health', 'spend'],
-  ['Insurance', 'spend'], ['Family', 'spend'], ['Bank fees', 'spend'], ['Other', 'spend'],
-  ['Loan repayments', 'loan'], ['Investments', 'invest'],
-  ['Card bills', 'moved'], ['Own transfers', 'moved'], ['Friends', 'moved'],
-]
+/** Every template needs these, or card bills and transfers would be counted as spending. */
+const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved' }
+const kinds = (kind: CategoryKind, ...names: string[]) => Object.fromEntries(names.map((n) => [n, kind]))
+
+const STARTERS: Record<Template, Record<string, CategoryKind>> = {
+  personal: {
+    ...kinds('income', 'Salary', 'Interest and refunds'),
+    ...kinds('spend', 'Rent', 'Groceries', 'Eating out', 'Fuel and travel', 'Phone and utilities', 'Subscriptions', 'Shopping', 'Health', 'Insurance', 'Family', 'Bank fees', 'Other'),
+    ...kinds('loan', 'Loan repayments'), ...kinds('invest', 'Investments'), ...kinds('moved', 'Friends'),
+  },
+  household: {
+    ...kinds('income', 'Contributions', 'Interest and refunds'),
+    ...kinds('spend', 'Rent', 'Groceries', 'Milk and vegetables', 'Electricity and water', 'Gas', 'Phone and internet', 'House help', 'School', 'Repairs', 'Health', 'Festivals and gifts', 'Other'),
+    ...kinds('loan', 'Loan repayments'), ...kinds('invest', 'Savings'),
+  },
+  student: {
+    ...kinds('income', 'Pocket money', 'Scholarship', 'Part time work'),
+    ...kinds('spend', 'Fees', 'Books and supplies', 'Hostel and rent', 'Food', 'Travel', 'Phone', 'Outings', 'Subscriptions', 'Other'),
+    ...kinds('loan', 'Education loan'), ...kinds('moved', 'Friends'),
+  },
+  business: {
+    ...kinds('income', 'Sales', 'Other income'),
+    ...kinds('spend', 'Stock and materials', 'Wages', 'Shop rent', 'Electricity', 'Delivery and travel', 'Packaging', 'Repairs', 'Tax', 'Bank and payment fees', 'Other'),
+    ...kinds('loan', 'Loan repayments'), ...kinds('moved', 'Taken out by owner', 'Put in by owner'),
+  },
+  blank: {},
+}
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
 export const VERSION = 1
 
-/** Opens the ledger, creating it with starter categories when it is new. */
-export function openLedger(path: string): DatabaseSync {
+/** Opens a book, creating it with a template's categories when it is new. */
+export function openLedger(path: string, template: Template = 'personal'): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;')
@@ -58,15 +80,28 @@ export function openLedger(path: string): DatabaseSync {
   if (found > VERSION) throw new Error('This ledger was made by a newer version of the app. Update the app to open it.')
   db.exec(SCHEMA)
   db.exec(`PRAGMA user_version = ${VERSION}`)
-  addStarterCategories(db)
+  if (!readSetting(db, 'template')) {
+    writeSetting(db, 'template', template)
+    // A book made before templates existed already has its categories.
+    if (!db.prepare('SELECT 1 FROM categories').get()) addStarterCategories(db, template)
+  }
   return db
 }
 
-/** Fills in the starter categories if there are none. */
-export function addStarterCategories(db: DatabaseSync) {
-  if (db.prepare('SELECT count(*) n FROM categories').get()!.n) return
+export function readSetting(db: DatabaseSync, key: string): string | null {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key)
+  return row ? String(row.value) : null
+}
+
+export function writeSetting(db: DatabaseSync, key: string, value: string) {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+}
+
+/** Adds a template's categories to a book that has none. */
+export function addStarterCategories(db: DatabaseSync, template: string | null) {
   const add = db.prepare('INSERT INTO categories (name, kind) VALUES (?, ?)')
-  for (const row of STARTER) add.run(...row)
+  const starter = STARTERS[template && Object.hasOwn(TEMPLATES, template) ? template as Template : 'personal']
+  for (const row of Object.entries({ ...starter, ...ALWAYS })) add.run(...row)
 }
 
 /** Runs work in one transaction, undoing all of it if any part fails. */

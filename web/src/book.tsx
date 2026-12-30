@@ -1,26 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { drawn } from '../../shared/look.ts'
+import type { Book, Look } from '../../shared/look.ts'
 import { rupees } from './lib.ts'
 
-/** The fountain pen. Its nib is the bottom left corner of the drawing, so placing that corner places the point. */
-export const Pen = () => (
-  <svg className="pen" viewBox="0 0 90 90" aria-hidden="true">
-    <path className="pen-nib" d="M0 90 9 65 25 81z" />
-    <path className="pen-slit" d="M1 89 14 76" />
-    <path className="pen-gold" d="M9 65 14 60 30 76 25 81z" />
-    <path className="pen-body" d="M14 60 66 8q8-6 14 2t2 14L30 76z" />
-    <path className="pen-shine" d="M20 60 69 11" />
-    <path className="pen-gold" d="M47 27 52 22 68 38 63 43z" />
-  </svg>
+type Kind = Look['pen']
+
+/** Each pen's parts, with the point at the bottom left corner of the drawing. */
+const PENS: Record<Exclude<Kind, 'none'>, [className: string, d: string][]> = {
+  fountain: [['pen-nib', 'M0 90 9 65 25 81z'], ['pen-slit', 'M1 89 14 76'], ['pen-gold', 'M9 65 14 60 30 76 25 81z'], ['pen-body', 'M14 60 66 8q8-6 14 2t2 14L30 76z'], ['pen-shine', 'M20 60 69 11'], ['pen-gold', 'M47 27 52 22 68 38 63 43z']],
+  ballpoint: [['pen-nib', 'M0 90 5 78 12 85z'], ['pen-body', 'M5 78 13 65 25 77 12 85z'], ['pen-clear', 'M13 65 62 16 74 28 25 77z'], ['pen-refill', 'M15 75 68 22'], ['pen-body', 'M62 16 72 6q5-3 9 2t2 9L74 28z']],
+  pencil: [['pen-wood', 'M0 90 10 66 24 80z'], ['pen-lead', 'M0 90 3 82 8 87z'], ['pen-yellow', 'M10 66 62 14 76 28 24 80z'], ['pen-stripe', 'M17 73 69 21'], ['pen-nib', 'M62 14 67 9 81 23 76 28z'], ['pen-rubber', 'M67 9 71 5q6-4 11 1t3 13L81 23z']],
+}
+
+/** The pen drawing. Its point is the bottom left corner, so placing that corner places the point. */
+export const Pen = ({ kind }: { kind: Kind }) => kind === 'none' ? null : (
+  <svg className="pen" viewBox="0 0 90 90" aria-hidden="true">{PENS[kind].map(([className, d]) => <path key={d} className={className} d={d} />)}</svg>
 )
 
 /** Text fields where a person writes. Dates and choices are picked, not written. */
-const WRITTEN = 'input:not([type=date], [type=checkbox], [type=range], [type=file], [type=search])'
+const WRITTEN = 'input:not([type=date], [type=checkbox], [type=radio], [type=range], [type=file], [type=search])'
 const ruler = document.createElement('canvas').getContext('2d')!
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A pen that follows the writing in any field inside a box, and lifts away once the typing pauses. */
-export function WritingPen({ inside }: { inside: RefObject<HTMLElement | null> }) {
+export function WritingPen({ inside, kind }: { inside: RefObject<HTMLElement | null>; kind: Kind }) {
   const holder = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const box = inside.current!, pen = holder.current!
@@ -46,7 +50,7 @@ export function WritingPen({ inside }: { inside: RefObject<HTMLElement | null> }
     box.addEventListener('focusout', lift)
     return () => { box.removeEventListener('input', write); box.removeEventListener('focusout', lift); clearTimeout(rest) }
   }, [inside])
-  return <div className="writing-pen" ref={holder} aria-hidden="true"><Pen /></div>
+  return <div className="writing-pen" ref={holder} aria-hidden="true"><Pen kind={kind} /></div>
 }
 
 /** What the pen writes on the slip: who it was, and how much. */
@@ -54,7 +58,7 @@ export interface Writing { name: string; amount?: number }
 export interface Note { id: number; text: string; writing?: Writing }
 
 /** The line at the foot of the page that says what just happened. New entries are written out by the pen. */
-export function Slip({ note }: { note: Note }) {
+export function Slip({ note, kind }: { note: Note; kind: Kind }) {
   const { writing, text } = note
   if (!writing) return <p className="slip">{text}</p>
   return (
@@ -62,28 +66,29 @@ export function Slip({ note }: { note: Note }) {
       <span className="slip-kind">{text}</span>
       <span className="slip-line">
         <span className="slip-ink"><span>{writing.name}</span>{writing.amount !== undefined && <span>{rupees(writing.amount, true)}</span>}</span>
-        <span className="slip-pen" aria-hidden="true"><Pen /></span>
+        <span className="slip-pen" aria-hidden="true"><Pen kind={kind} /></span>
       </span>
     </p>
   )
 }
 
-/** The red cloth cover, which swings open once when the app is first opened in a browser tab. */
-export function Cover() {
-  const [shut, setShut] = useState(() => !sessionStorage.getItem('opened') && !calm())
+/** The cloth cover, which swings open the first time a book is opened in a browser tab. */
+export function Cover({ book }: { book: Book }) {
+  const seen = `opened ${book.id}`
+  const [shut, setShut] = useState(() => drawn(book.look).style === 'book' && !sessionStorage.getItem(seen) && !calm())
   useEffect(() => {
     if (!shut) return
-    sessionStorage.setItem('opened', 'yes')
+    sessionStorage.setItem(seen, 'yes')
     const open = () => setShut(false)
     addEventListener('pointerdown', open)
     addEventListener('keydown', open)
     return () => { removeEventListener('pointerdown', open); removeEventListener('keydown', open) }
-  }, [shut])
+  }, [shut, seen])
   if (!shut) return null
   return (
     <div className="cover" aria-hidden="true">
       <div className="cover-board" onAnimationEnd={() => setShut(false)}>
-        <div className="cover-title"><strong>Bahi</strong><span lang="hi">बही</span></div>
+        <div className="cover-title"><strong>{book.name}</strong><span lang="hi">बही</span></div>
       </div>
     </div>
   )

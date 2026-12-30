@@ -1,19 +1,21 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { buildApp } from './app.ts'
-import { openLedger } from './db.ts'
-import { fillDemo } from './demo.ts'
+import { PLAIN_LOOK } from '../shared/look.ts'
+import { buildServer } from './books.ts'
+import { demoShelf } from './demo.ts'
+import { Shelf } from './shelf.ts'
 
 const root = join(import.meta.dirname, '..')
 const demo = process.argv.includes('--demo')
 const port = Number(process.env.PORT) || 4321
-const file = process.env.BAHI_DB || join(root, 'data', 'bahi.db')
+const folder = resolve(process.env.BAHI_DATA || join(root, 'data'))
 
-const db = openLedger(demo ? ':memory:' : file)
-if (demo) fillDemo(db)
-const app = buildApp(db, demo)
+const shelf = demo ? demoShelf() : new Shelf(folder)
+if (!shelf.list().length) shelf.create('My bahi', 'personal', PLAIN_LOOK)
+
+const app = buildServer(shelf)
 if (existsSync(join(root, 'dist'))) {
   process.chdir(root)
   app.use('/*', serveStatic({ root: './dist' }))
@@ -23,5 +25,5 @@ if (existsSync(join(root, 'dist'))) {
 // Only this computer can connect. There is no setting to change that, because the app has no login.
 serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }, () => {
   console.log(`\n  Bahi is open at http://localhost:${port}`)
-  console.log(demo ? '  Showing made up demo data. Nothing you change is kept.\n' : `  Your ledger is ${file}\n`)
+  console.log(demo ? '  Showing made up demo data. Nothing you change is kept.\n' : `  Your books are in ${folder}\n`)
 })

@@ -240,9 +240,10 @@ export function ImportStatement() {
 }
 
 export function DeleteEverything() {
+  const { book } = useLedger()
   return (
     <Dialog title="Delete everything">
-      <p>Every account, entry, bill and loan is removed from this computer. Export a copy first if you may want it back.</p>
+      <p>Every account, entry, bill and loan in {book.name} is removed from this computer. The empty book stays. Export a copy first if you may want it back.</p>
       <Form action="Delete everything" done="Everything was deleted" save={(f) => api('delete_everything', 'POST', { confirm: str(f, 'confirm') })}>
         <Field label="Type delete to confirm" wide><input name="confirm" autoComplete="off" autoFocus /></Field>
       </Form>
@@ -256,7 +257,7 @@ export function RestoreBackup() {
   const some = setup.accounts.length > 0
   return (
     <Dialog title="Restore a backup">
-      <p>{some ? 'Everything in the app now is replaced by the backup. Export a copy first if you want to keep it.' : 'Choose a file you saved earlier with Export everything.'}</p>
+      <p>{some ? 'Everything in this book is replaced by the backup. Export a copy first if you want to keep it.' : 'Choose a file you saved earlier with Export everything.'}</p>
       <Form action={some ? 'Replace with backup' : 'Restore backup'} done="Backup restored" save={async (f) => {
         const file = f.get('file') as File
         let backup: unknown
