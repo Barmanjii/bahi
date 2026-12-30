@@ -38,6 +38,17 @@ export interface CardFacts {
   from: string; to: string; spent: number
   points: { id: number; side: 'good' | 'bad'; text: string; perYear: number | null; used: number }[]
 }
+export interface Policy {
+  id: number; kind: 'vehicle' | 'health' | 'life' | 'other'; name: string
+  /** The vehicle or the people it covers. */
+  covers: string | null
+  insurer: string | null; number: string | null; helpline: string | null; note: string | null
+  cover: number | null; premium: number; every: PolicyEvery
+  /** When the next premium or renewal is due. Null once everything is paid. */
+  dueOn: string | null
+  endsOn: string | null; accountId: number | null
+}
+export type PolicyEvery = 'month' | 'quarter' | 'half' | 'year' | 'once'
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
 export interface Loan {
   id: number; name: string; direction: 'borrowed' | 'lent'; principal: number; rate: number
@@ -45,7 +56,7 @@ export interface Loan {
   payments: { id: number; date: string; amount: number }[]
 }
 export interface Line { categoryId: number | null; name: string; total: number; count: number; limit: number | null }
-export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app'; accountId: number | null; id: number | null
+export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app' | 'policy'; accountId: number | null; id: number | null
   /** Lands on a card, so it is paid later as part of that card's bill. */
   onCard: boolean
 }
@@ -70,7 +81,7 @@ export interface AppRow {
   merchant: string; accountId: number; categoryId: number | null; every: 'week' | 'month' | 'year'
   usual: number; last: string; next: string; change: number; active: boolean; paidThisYear: number
 }
-export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

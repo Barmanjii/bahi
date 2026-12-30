@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { cardYear } from '../shared/cards.ts'
-import { addDays, addMonths, daysIn, today } from '../shared/dates.ts'
+import { addDays, addMonths, daysBetween, daysIn, today } from '../shared/dates.ts'
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
-import type { Account, AppRow, Bill, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Setup, Transaction, YearView } from '../shared/types.ts'
+import type { Account, AppRow, Bill, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 
 type Row = Record<string, unknown>
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -87,6 +87,14 @@ export function loans(db: DatabaseSync): Loan[] {
   }))
 }
 
+export function policies(db: DatabaseSync): Policy[] {
+  return (db.prepare('SELECT * FROM policies ORDER BY due_on IS NULL, due_on, id').all() as Row[]).map((p) => ({
+    id: Number(p.id), kind: p.kind as Policy['kind'], name: String(p.name), covers: text(p.covers), insurer: text(p.insurer), number: text(p.number),
+    helpline: text(p.helpline), note: text(p.note), cover: num(p.cover), premium: Number(p.premium), every: p.every as Policy['every'],
+    dueOn: text(p.due_on), endsOn: text(p.ends_on), accountId: num(p.account_id),
+  }))
+}
+
 /** Statements loaded so far, newest first, so a wrong one can be taken out again. */
 export function imports(db: DatabaseSync): ImportedFile[] {
   return (db.prepare(`SELECT i.*, count(t.id) AS n FROM imports i LEFT JOIN transactions t ON t.import_id = i.id
@@ -100,7 +108,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
 }
 
 /** Totals by category for a range of dates. */
@@ -178,7 +186,7 @@ export function month(db: DatabaseSync, m: string): MonthView {
   }
 }
 
-/** Everything expected to be paid in the next 31 days, plus card bills already late. */
+/** Everything expected to be paid in the next 31 days, plus card bills and premiums already late. */
 export function dues(db: DatabaseSync): Due[] {
   const now = today()
   const until = addDays(now, 31)
@@ -192,8 +200,12 @@ export function dues(db: DatabaseSync): Due[] {
     const { next } = loanStatus({ ...l, emi: l.emi }, l.payments, addDays(now, -1))
     if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
   }
+  const premiums = policies(db).filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
+  for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
   for (const a of apps(db)) {
-    if (a.active && a.next >= now && a.next <= until) {
+    // A premium on autopay is also found as a repeating charge. It is one payment.
+    const premium = premiums.some((p) => p.premium === a.usual && Math.abs(daysBetween(p.dueOn!, a.next)) <= 5 && (p.accountId === null || p.accountId === a.accountId))
+    if (a.active && !premium && a.next >= now && a.next <= until) {
       out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
     }
   }

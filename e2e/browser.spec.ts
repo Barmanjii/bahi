@@ -14,7 +14,7 @@ test('the demo without a server works, keeps changes in the browser, and can sta
   await page.reload()
   await expect(page.getByRole('button', { name: 'Bus pass' })).toBeVisible()
 
-  for (const where of ['month', 'year', 'accounts', 'repeating', 'loans', 'settings']) {
+  for (const where of ['month', 'year', 'accounts', 'repeating', 'loans', 'insurance', 'settings']) {
     await page.goto(`/#/${where}`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)

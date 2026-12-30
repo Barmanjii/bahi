@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { isDate, today } from '../shared/dates.ts'
+import { addMonthsToDate, isDate, today } from '../shared/dates.ts'
 import { emiFor } from '../shared/loan.ts'
+import { MONTHS } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
-import type { Mapping } from '../shared/types.ts'
+import type { Mapping, PolicyEvery } from '../shared/types.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
@@ -219,6 +220,36 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     return c.json({ ok: true })
   })
   app.delete('/api/loan_payments/:id', (c) => { run('DELETE FROM loan_payments WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
+
+  const policyFields = (b: Body) => {
+    const every = read.oneOf(b, 'every', ['month', 'quarter', 'half', 'year', 'once'], 'How often it is paid')
+    const note = (key: string, label: string, max = 100) => maybe(b, key, () => read.text(b, key, label, max))
+    return [read.oneOf(b, 'kind', ['vehicle', 'health', 'life', 'other'], 'The type'), read.text(b, 'name', 'A name', 60), note('covers', 'Who or what it covers'),
+      note('insurer', 'The insurer'), note('number', 'The policy number', 60), note('helpline', 'The claim number', 60), note('note', 'The note', 500),
+      maybe(b, 'cover', () => read.positive(b, 'cover', 'The cover')), read.positive(b, 'premium', 'The premium'), every,
+      maybe(b, 'dueOn', () => read.date(b, 'dueOn', 'The next premium')), maybe(b, 'endsOn', () => read.date(b, 'endsOn', 'The end of the cover')),
+      maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account'))] as const
+  }
+  app.post('/api/policies', async (c) => {
+    db.prepare(`INSERT INTO policies (kind, name, covers, insurer, number, helpline, note, cover, premium, every, due_on, ends_on, account_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...policyFields(await readBody(c)))
+    return c.json({ ok: true })
+  })
+  app.put('/api/policies/:id', async (c) => {
+    run(`UPDATE policies SET kind = ?, name = ?, covers = ?, insurer = ?, number = ?, helpline = ?, note = ?, cover = ?, premium = ?, every = ?,
+      due_on = ?, ends_on = ?, account_id = ? WHERE id = ?`, ...policyFields(await readBody(c)), idOf(c))
+    return c.json({ ok: true })
+  })
+  // Paying moves the due date on by one premium. `dueOn` says which one was paid, so a second click changes nothing.
+  app.post('/api/policies/:id/paid', async (c) => {
+    const b = await readBody(c), due = read.date(b, 'dueOn', 'The premium')
+    const row = db.prepare('SELECT every FROM policies WHERE id = ? AND due_on = ?').get(idOf(c), due)
+    if (!row) throw bad('That premium is already marked as paid. Reload the page.')
+    const months = MONTHS[row.every as PolicyEvery], next = months ? addMonthsToDate(due, months) : null
+    run('UPDATE policies SET due_on = ? WHERE id = ?', next, idOf(c))
+    return c.json({ ok: true })
+  })
+  app.delete('/api/policies/:id', (c) => { run('DELETE FROM policies WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
   app.post('/api/import/preview', async (c) => {
     const b = await readBody(c)
