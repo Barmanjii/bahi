@@ -407,17 +407,36 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 /* The living thread: the page is lit cloth, and the month is one gold thread sewn across it */
 [data-style="thread"] {
   --lit: radial-gradient(120% 90% at 62% -10%, color-mix(in oklch, var(--cover) 74%, #ff9d6b) 0, transparent 62%), linear-gradient(160deg, var(--cover), color-mix(in srgb, var(--cover) 62%, #000));
+  /* What paper uses, kept here so that sheets can take it back from the cloth around them */
+  --p-ink: var(--ink); --p-ink-2: var(--ink-2); --p-page: var(--page); --p-press: var(--press); --p-crease: var(--crease); --p-action: var(--action); --p-on-action: var(--on-action); --p-track: var(--track);
   & body { background: var(--cloth), var(--lit) fixed, var(--cover); }
-  & main:has(.weave) { --wide: 1700px; margin: 0; padding-top: 30px; background: none; box-shadow: none; border-radius: 0; }
-  & main:has(.weave) .demo { background: rgb(0 0 0 / .24); color: var(--on-cover); }
+  & main { --wide: 1700px; margin: 0; padding-top: 30px; background: none; box-shadow: none; border-radius: 0; color: var(--ink);
+    --ink: #fff; --ink-2: var(--on-cover-2); --page: rgb(0 0 0 / .2); --press: rgb(0 0 0 / .36); --crease: rgb(255 255 255 / .22); --action: var(--thread); --on-action: #2b1d00; --track: rgb(0 0 0 / .28); }
+  & main :is(.sheet, .chart, .card, .loan, .app-group, .ledger, .dues, .paper) {
+    --ink: var(--p-ink); --ink-2: var(--p-ink-2); --page: var(--p-page); --press: var(--p-press); --crease: var(--p-crease); --action: var(--p-action); --on-action: var(--p-on-action); --track: var(--p-track); color: var(--ink); }
+  & main option, & main optgroup { background: var(--p-page); color: var(--p-ink); }
+  & main input::placeholder { color: var(--ink-2); }
+  & .demo { background: rgb(0 0 0 / .24); color: var(--on-cover); }
+  & .head-tools .switch [aria-pressed=true] { background: var(--thread); color: #2b1d00; }
+  & :is(.sheet, .chart, .card, .loan, .app-group, .paper) { border-radius: 4px 10px 10px 4px; box-shadow: 3px 4px 0 -1px var(--desk), 4px 5px 0 -1px rgb(60 30 10 / .5), 0 22px 44px -18px rgb(0 0 0 / .6); }
+  & .paper { padding: 24px 28px 28px; background: var(--page); }
+  & .paper + .paper { margin-top: 22px; }
+  & .card { border-radius: 14px; box-shadow: 0 22px 44px -18px rgb(0 0 0 / .6); }
+  & .card-face { position: relative; min-height: 118px; align-items: end; border-radius: 14px 14px 0 0; color: #fff; background: radial-gradient(120% 160% at 90% -30%, rgb(255 255 255 / .2), transparent 55%), linear-gradient(120deg, #34363f, #15161a); }
+  & .card-face::before { content: ''; position: absolute; left: 0; right: 0; top: 22px; height: 3px; background: repeating-linear-gradient(90deg, var(--thread) 0 13px, transparent 13px 21px); }
+  & .card-face strong { font: 400 23px/1.2 var(--hand); }
+  & .ticks i { height: 10px; border-radius: 5px; }
+  & .ticks .paid { background: light-dark(#c98a10, var(--thread)); }
 }
+.weave.plain-head { margin-bottom: 18px; } .weave.plain-head h1 { font-size: 36px; }
+.weave dl { flex-wrap: wrap; justify-content: end; row-gap: 10px; }
+@media (min-width: 601px) and (max-width: 1699px) { .weave dl:has(div:nth-child(4)) { display: grid; grid-template-columns: auto auto; } }
 .weave { color: var(--on-cover); margin-bottom: 26px; }
-.weave header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 32px; }
+.weave header { display: grid; grid-template-columns: auto minmax(0, max-content); justify-content: space-between; align-items: end; gap: 6px 36px; }
 .weave-title { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .weave h1 { font-size: 26px; } .weave h1 span { color: var(--on-cover-2); }
-.weave .stepper button { color: inherit; background: rgb(0 0 0 / .2); border-color: rgb(255 255 255 / .22); } .weave .stepper button:hover:not(:disabled) { background: rgb(0 0 0 / .36); }
 .left span { display: block; color: var(--on-cover-2); }
-.left strong { display: block; width: fit-content; padding: 4px 12px 0 0; font: 700 clamp(60px, 8.4vw, 124px)/1.08 var(--hand); }
+.left strong { display: block; width: fit-content; padding: 4px 12px 0 0; font: 700 clamp(56px, 7.8vw, 120px)/1.08 var(--hand); }
 .foil { background: linear-gradient(100deg, #f3c04a 0, #fff0bf 28%, #f0b429 46%, #ffe7a3 70%, #e2a21c 100%) 0 0 / 200% 100%; background-clip: text; color: transparent; filter: drop-shadow(0 2px 1px rgb(0 0 0 / .35)); }
 .weave dl { display: flex; gap: 36px; padding-bottom: 18px; }
 .weave dt { color: var(--on-cover-2); } .weave dd { font-size: 26px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -493,7 +512,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 @media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
 @media (max-width: 360px) { .brand .mini { display: none; } .spine { gap: 4px; padding-inline: 10px; } .spine-actions { gap: 4px; } .spine-actions button { padding: 3px 7px; font-size: 14px; } .weave h1 { font-size: 22px; } }
 @media (max-width: 600px) {
-  .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; } .needle .pen { width: 60px; height: 60px; } .readout { min-height: 72px; } .needle { top: 72px; } .thread input { top: 72px; }
+  .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; justify-content: start; } .needle .pen { width: 60px; height: 60px; } .readout { min-height: 72px; } .needle { top: 72px; } .thread input { top: 72px; }
 }
 @media (max-width: 460px) { .fields { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
