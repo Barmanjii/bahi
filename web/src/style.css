@@ -377,8 +377,9 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 .cover-board::before { content: ''; position: absolute; inset: 22px 22px 22px 58px; border: 2px solid var(--thread); outline: 1px solid var(--thread); outline-offset: -8px; border-radius: 6px; opacity: .75; }
 .cover-board::after { content: ''; position: absolute; top: 0; bottom: 0; left: 30px; width: 4px; background: repeating-linear-gradient(var(--thread) 0 18px, transparent 18px 29px); border-radius: 2px; }
 .cover-title { display: grid; justify-items: center; color: var(--thread); }
-.cover-title strong { max-width: 80vw; text-align: center; overflow-wrap: anywhere; font-size: clamp(44px, 9vw, 130px); font-weight: 800; font-stretch: 125%; line-height: 1; }
-.cover-title span { font: 700 clamp(32px, 5vw, 56px)/1.4 var(--hand); }
+.cover-letter { width: clamp(120px, 17vw, 210px); margin-bottom: 26px; fill: none; stroke: #fff6e0; stroke-width: 7.5; stroke-linecap: round; }
+.cover-letter .sewn { stroke: var(--thread); stroke-width: 6.5; stroke-dasharray: 10 12; }
+.cover-title strong { max-width: 80vw; text-align: center; overflow-wrap: anywhere; font-size: clamp(36px, 6vw, 84px); font-weight: 800; font-stretch: 125%; line-height: 1; }
 
 /* The digital style: no cloth, thread, page edges or ruled margin */
 [data-style="digital"] {
