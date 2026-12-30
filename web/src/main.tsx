@@ -5,14 +5,17 @@ import '@fontsource/kalam/latin-ext-700.css'
 import '@fontsource/kalam/latin-400.css'
 import '@fontsource/kalam/latin-700.css'
 import './style.css'
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { drawn, PLAIN_LOOK } from '../../shared/look.ts'
+import type { Book } from '../../shared/look.ts'
 import type { Setup } from '../../shared/types.ts'
 import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
+import { BookShelf, lookData, Mini } from './books.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
-import { useData, useRoute } from './lib.ts'
+import { currentBook, request, setCurrentBook, useData, useRoute } from './lib.ts'
 import { AccountsPage, AppsPage, LoansPage, MonthPage, SettingsPage, TransactionsPage, YearPage } from './pages.tsx'
 import { LedgerContext, Problem } from './ui.tsx'
 
@@ -26,7 +29,10 @@ const NAV = [
   ['loans', 'Loans', 'Loans', 'M4 20h16M5 9.500h14L12 4zM7 10v7M12 10v7M17 10v7'],
 ]
 
-function App() {
+interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void> }
+
+/** One open book. */
+function App({ books, book, reload, turnTo }: AppProps) {
   const route = useRoute()
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
@@ -38,8 +44,8 @@ function App() {
   const say = useCallback((text: string, writing?: Writing) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), 5000) }, [])
   const close = useCallback(() => setDialog(null), [])
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])
-  useEffect(() => { document.title = `${NAV.find(([p]) => p === route.page)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | Bahi`; scrollTo(0, 0) }, [route.page])
-  const ledger = useMemo(() => setup && { setup, version, changed, say, open: setDialog, close }, [setup, version, changed, say, close])
+  useEffect(() => { document.title = `${NAV.find(([p]) => p === route.page)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | ${book.name}`; scrollTo(0, 0) }, [route.page, book.name])
+  const ledger = useMemo(() => setup && { books, book, reload, turnTo, setup, version, changed, say, open: setDialog, close }, [books, book, reload, turnTo, setup, version, changed, say, close])
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
@@ -49,9 +55,9 @@ function App() {
     <LedgerContext value={ledger}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       <nav className="spine" aria-label="Main">
-        <p className="brand">Bahi</p>
+        <button className="brand" aria-label={`${book.name}. Your books`} onClick={() => setDialog(<BookShelf />)}><Mini look={book.look} /><span>{book.name}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>
         <ul>{NAV.map(([p, label, brief, icon]) => <li key={p}><a href={`#/${p}`} aria-label={label} aria-current={route.page === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span><span className="brief">{brief}</span></a></li>)}</ul>
-        <a className="settings-link" href="#/settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg>Settings</a>
+        <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
         <div className="spine-actions">
           <button onClick={() => setDialog(<ImportStatement />)}><span className="full">Add statement</span><span className="brief">+ Statement</span></button>
           <button onClick={() => setDialog(<AddEntry />)} disabled={!ledger.setup.accounts.length}><span className="full">Add entry</span><span className="brief">+ Entry</span></button>
@@ -62,10 +68,34 @@ function App() {
         {page}
       </main>
       {dialog}
-      <Cover />
-      <div className="toast" role="status">{note && <Slip key={note.id} note={note} />}</div>
+      <Cover book={book} />
+      <div className="toast" role="status">{note && <Slip key={note.id} note={note} kind={drawn(book.look).pen} />}</div>
     </LedgerContext>
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+/** Dresses the page in a book's look, and remembers it so the next start has the right colours at once. */
+function dress(data: Record<string, string>) {
+  for (const [key, value] of Object.entries(data)) document.documentElement.setAttribute(key, value)
+  localStorage.setItem('look', JSON.stringify(data))
+}
+dress(JSON.parse(localStorage.getItem('look') ?? 'null') ?? lookData(PLAIN_LOOK))
+
+/** Loads the books and opens the one used last. */
+function Library() {
+  const [books, setBooks] = useState<Book[] | null>(null)
+  const [error, setError] = useState('')
+  const reload = useCallback(async () => {
+    const all = await request<Book[]>('books')
+    if (!all.some((b) => b.id === currentBook())) setCurrentBook(all[0].id)
+    setBooks(all)
+  }, [])
+  const turnTo = useCallback((id: string) => { setCurrentBook(id); return reload() }, [reload])
+  const book = books?.find((b) => b.id === currentBook())
+  useEffect(() => { reload().catch((e: Error) => setError(e.message)) }, [reload])
+  useLayoutEffect(() => { if (book) dress(lookData(book.look)) }, [book])
+  if (!book) return error ? <main className="alone"><Problem text={error} /></main> : null
+  return <App key={book.id} books={books!} book={book} reload={reload} turnTo={turnTo} />
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Library /></StrictMode>)

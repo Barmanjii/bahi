@@ -1,29 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { Hono } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { isDate, today } from '../shared/dates.ts'
 import { emiFor } from '../shared/loan.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { Mapping } from '../shared/types.ts'
-import { addStarterCategories, atomically, TABLES, VERSION } from './db.ts'
+import { addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
+import { bad, protect, readBody, readText } from './http.ts'
+import type { Body } from './http.ts'
 import { readStatement, saveRows } from './importer.ts'
 import * as views from './views.ts'
 
-const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]'])
-type Body = Record<string, unknown>
 type Row = Record<string, unknown>
-
-const bad = (message: string) => new HTTPException(400, { message })
 
 /** Reads fields from a request body, refusing anything of the wrong shape. */
 const read = {
-  text(b: Body, key: string, label: string, max = 200): string {
-    const v = typeof b[key] === 'string' ? b[key].trim() : ''
-    if (!v || v.length > max) throw bad(`${label} is needed, up to ${max} characters.`)
-    return v
-  },
+  text: readText,
   money(b: Body, key: string, label: string): number {
     if (!Number.isSafeInteger(b[key])) throw bad(`${label} needs an amount.`)
     return b[key] as number
@@ -50,41 +43,15 @@ const read = {
 /** Uses a reader only when the field was filled in. */
 const maybe = <T>(b: Body, key: string, reader: () => T): T | null => (b[key] === null || b[key] === undefined || b[key] === '' ? null : reader())
 
-/** Builds the API around one open ledger. */
-export function buildApp(db: DatabaseSync, demo: boolean): Hono {
-  const app = new Hono()
+/** Builds the API around one book. It answers under /api, or under /api/book/<id> when it is on a shelf. */
+export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
+  const app = new Hono({ getPath: (r) => new URL(r.url).pathname.replace(/^\/api\/book\/[^/]+/, '/api') })
   const run = (sql: string, ...v: SQLInputValue[]) => {
     const { changes } = db.prepare(sql).run(...v)
     if (!changes) throw new HTTPException(404, { message: 'That entry is no longer there. Reload the page.' })
   }
 
-  // Another website open in the same browser must not be able to read or change the ledger.
-  app.use(async (c, next) => {
-    const host = (c.req.header('host') ?? '').replace(/:\d+$/, '')
-    if (!LOCAL.has(host)) throw new HTTPException(403, { message: 'Open this app from its own computer.' })
-    const origin = c.req.header('origin')
-    if (origin && !LOCAL.has(new URL(origin === 'null' ? 'http://null' : origin).hostname)) throw new HTTPException(403, { message: 'Blocked: request came from another site.' })
-    if (c.req.header('sec-fetch-site') === 'cross-site' && c.req.path.startsWith('/api')) throw new HTTPException(403, { message: 'Blocked: request came from another site.' })
-    if (!['GET', 'HEAD'].includes(c.req.method) && !c.req.header('content-type')?.startsWith('application/json')) throw new HTTPException(415, { message: 'Send JSON.' })
-    await next()
-    c.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-    c.header('X-Content-Type-Options', 'nosniff')
-    c.header('Referrer-Policy', 'no-referrer')
-    if (c.req.path.startsWith('/api')) c.header('Cache-Control', 'no-store')
-  })
-  app.use('/api/*', bodyLimit({ maxSize: 30 * 1024 * 1024, onError: () => { throw bad('That file is over 30 MB.') } }))
-  app.onError((error, c) => {
-    if (error instanceof HTTPException) return c.json({ error: error.message }, error.status)
-    if (/UNIQUE constraint/.test(error.message)) return c.json({ error: 'That name is already used.' }, 400)
-    if (/FOREIGN KEY/.test(error.message)) return c.json({ error: 'That account or category no longer exists.' }, 400)
-    console.error(error)
-    return c.json({ error: 'Something broke in the server. The terminal has the details.' }, 500)
-  })
-  const body = async (c: { req: { json(): Promise<unknown> } }): Promise<Body> => {
-    const b = await c.req.json().catch(() => null)
-    if (!b || typeof b !== 'object' || Array.isArray(b)) throw bad('Send JSON.')
-    return b as Body
-  }
+  protect(app)
   const idOf = (c: { req: { param(k: string): string | undefined } }) => Number(c.req.param('id'))
 
   app.get('/api/setup', (c) => c.json(views.setup(db, demo)))
@@ -109,7 +76,7 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
     }))
   })
   app.post('/api/transactions', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     const description = read.text(b, 'description', 'What it was for')
     const amount = read.money(b, 'amount', 'The entry')
     if (!amount) throw bad('The amount cannot be zero.')
@@ -119,7 +86,7 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
     return c.json({ ok: true })
   })
   app.patch('/api/transactions/:id', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     const id = idOf(c)
     const row = db.prepare('SELECT merchant, fingerprint FROM transactions WHERE id = ?').get(id)
     if (!row) throw new HTTPException(404, { message: 'That entry is no longer there. Reload the page.' })
@@ -158,11 +125,11 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
       maybe(b, 'openingBalance', () => read.money(b, 'openingBalance', 'The opening balance')), b.closed === true ? 1 : 0] as const
   }
   app.post('/api/accounts', async (c) => {
-    db.prepare('INSERT INTO accounts (name, kind, last4, credit_limit, opening_balance, closed) VALUES (?, ?, ?, ?, ?, ?)').run(...accountFields(await body(c)))
+    db.prepare('INSERT INTO accounts (name, kind, last4, credit_limit, opening_balance, closed) VALUES (?, ?, ?, ?, ?, ?)').run(...accountFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/accounts/:id', async (c) => {
-    run('UPDATE accounts SET name = ?, kind = ?, last4 = ?, credit_limit = ?, opening_balance = ?, closed = ? WHERE id = ?', ...accountFields(await body(c)), idOf(c))
+    run('UPDATE accounts SET name = ?, kind = ?, last4 = ?, credit_limit = ?, opening_balance = ?, closed = ? WHERE id = ?', ...accountFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.delete('/api/accounts/:id', (c) => { run('DELETE FROM accounts WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
@@ -170,15 +137,15 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
   const categoryFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'kind', ['income', 'spend', 'loan', 'invest', 'moved'], 'How it counts'),
     maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit'))] as const
   app.post('/api/categories', async (c) => {
-    db.prepare('INSERT INTO categories (name, kind, monthly_limit) VALUES (?, ?, ?)').run(...categoryFields(await body(c)))
+    db.prepare('INSERT INTO categories (name, kind, monthly_limit) VALUES (?, ?, ?)').run(...categoryFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/categories/:id', async (c) => {
-    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ? WHERE id = ?', ...categoryFields(await body(c)), idOf(c))
+    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ? WHERE id = ?', ...categoryFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.post('/api/categories/:id/merge', async (c) => {
-    const into = read.id(await body(c), 'into', 'a category')
+    const into = read.id(await readBody(c), 'into', 'a category')
     if (into === idOf(c)) throw bad('Choose a different category.')
     atomically(db, () => {
       db.prepare('UPDATE transactions SET category_id = ? WHERE category_id = ?').run(into, idOf(c))
@@ -190,14 +157,14 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
   app.delete('/api/categories/:id', (c) => { run('DELETE FROM categories WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
   app.post('/api/bills', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum) VALUES (?, ?, ?, ?, ?)').run(
       read.id(b, 'accountId', 'a card'), maybe(b, 'statementDate', () => read.date(b, 'statementDate', 'The statement')),
       read.date(b, 'dueDate', 'The bill'), read.positive(b, 'total', 'The bill'), maybe(b, 'minimum', () => read.positive(b, 'minimum', 'The minimum due')))
     return c.json({ ok: true })
   })
   app.patch('/api/bills/:id', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     run('UPDATE bills SET paid_on = ? WHERE id = ?', b.paid === true ? today() : null, idOf(c))
     return c.json({ ok: true })
   })
@@ -215,29 +182,29 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
       read.date(b, 'firstDue', 'The loan'), maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account'))] as const
   }
   app.post('/api/loans', async (c) => {
-    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...loanFields(await body(c)))
+    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...loanFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/loans/:id', async (c) => {
-    run('UPDATE loans SET name = ?, direction = ?, principal = ?, rate = ?, emi = ?, first_due = ?, account_id = ? WHERE id = ?', ...loanFields(await body(c)), idOf(c))
+    run('UPDATE loans SET name = ?, direction = ?, principal = ?, rate = ?, emi = ?, first_due = ?, account_id = ? WHERE id = ?', ...loanFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.delete('/api/loans/:id', (c) => { run('DELETE FROM loans WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
   app.post('/api/loans/:id/payments', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     db.prepare('INSERT INTO loan_payments (loan_id, date, amount) VALUES (?, ?, ?)').run(idOf(c), read.date(b, 'date', 'The payment'), read.positive(b, 'amount', 'The payment'))
     return c.json({ ok: true })
   })
   app.delete('/api/loan_payments/:id', (c) => { run('DELETE FROM loan_payments WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
   app.post('/api/import/preview', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     if (typeof b.text !== 'string') throw bad('Choose a CSV file.')
     const p = readStatement(b.text, b.mapping as Mapping | undefined)
     return c.json({ ...p, rows: p.rows.slice(0, 8), skipped: p.skipped.slice(0, 50), accounts: [...new Set(p.rows.map((r) => r.account).filter(Boolean))] })
   })
   app.post('/api/import', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     if (typeof b.text !== 'string') throw bad('Choose a CSV file.')
     const p = readStatement(b.text, b.mapping as Mapping | undefined)
     if (!p.total) throw bad('No rows could be read. Check which column is which.')
@@ -249,11 +216,11 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
   app.delete('/api/imports/:id', (c) => { run('DELETE FROM imports WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
   app.get('/api/export', (c) => {
-    c.header('Content-Disposition', `attachment; filename="bahi-${today()}.json"`)
+    c.header('Content-Disposition', `attachment; filename="bahi-${id}-${today()}.json"`)
     return c.json({ app: 'bahi', version: VERSION, exportedOn: today(), ...Object.fromEntries(TABLES.map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()])) })
   })
   app.post('/api/restore', async (c) => {
-    const b = await body(c)
+    const b = await readBody(c)
     if (b.app !== 'bahi' || b.version !== VERSION || TABLES.some((t) => !Array.isArray(b[t]))) throw bad('That is not a backup made by this version of the app.')
     try {
       atomically(db, () => {
@@ -272,11 +239,11 @@ export function buildApp(db: DatabaseSync, demo: boolean): Hono {
     return c.json({ ok: true })
   })
   app.post('/api/delete_everything', async (c) => {
-    if ((await body(c)).confirm !== 'delete') throw bad('Type delete to confirm.')
+    if ((await readBody(c)).confirm !== 'delete') throw bad('Type delete to confirm.')
     atomically(db, () => { for (const t of TABLES) db.exec(`DELETE FROM ${t}`) })
     db.exec('VACUUM')
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-    addStarterCategories(db)
+    addStarterCategories(db, readSetting(db, 'template'))
     return c.json({ ok: true })
   })
   app.all('/api/*', () => { throw new HTTPException(404, { message: 'Not found.' }) })

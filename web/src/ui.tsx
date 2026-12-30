@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import type { Book } from '../../shared/look.ts'
 import type { Setup } from '../../shared/types.ts'
+import { drawn } from '../../shared/look.ts'
 import { WritingPen } from './book.tsx'
 import type { Writing } from './book.tsx'
 import { rupees, toPaise } from './lib.ts'
 
-export interface Ledger { setup: Setup; version: number; changed: () => void; say: (text: string, writing?: Writing) => void; open: (dialog: ReactNode) => void; close: () => void }
+export interface Ledger { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void>; setup: Setup; version: number; changed: () => void; say: (text: string, writing?: Writing) => void; open: (dialog: ReactNode) => void; close: () => void }
 export const LedgerContext = createContext<Ledger>(null!)
 export const useLedger = () => useContext(LedgerContext)
 
@@ -18,7 +20,8 @@ export const Problem = ({ text }: { text: string }) => <p className="problem" ro
 
 /** A native dialog, so focus and Escape behave the way the browser intends. */
 export function Dialog({ title, children }: { title: string; children: ReactNode }) {
-  const { close } = useLedger()
+  const { close, book } = useLedger()
+  const { pen } = drawn(book.look)
   const ref = useRef<HTMLDialogElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -28,7 +31,7 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
       <div className="dialog-body" ref={page}>
         <header><h2 id={id}>{title}</h2><button className="quiet" type="button" onClick={() => ref.current?.close()}>Close</button></header>
         {children}
-        <WritingPen inside={page} />
+        {pen !== 'none' && <WritingPen inside={page} kind={pen} />}
       </div>
     </dialog>
   )

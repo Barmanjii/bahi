@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { addDays, addMonths, addMonthsToDate, daysIn, today } from '../shared/dates.ts'
 import { emiFor } from '../shared/loan.ts'
+import { DESIGNS } from '../shared/look.ts'
 import { saveRows } from './importer.ts'
+import { Shelf } from './shelf.ts'
 
 /** Same made up numbers every time, so screenshots and tests do not drift. */
 function dice(seed: number) {
@@ -85,4 +87,38 @@ export function fillDemo(db: DatabaseSync) {
   loan.run('Laptop EMI', 'borrowed', 2399000, 0, 266600, `${addMonths(now.slice(0, 7), -3)}-12`, cardId(gold))
   const friend = loan.run('Rohan, bike repair', 'lent', 1500000, 0, null, addMonthsToDate(now, -4), null).lastInsertRowid
   db.prepare('INSERT INTO loan_payments (loan_id, date, amount) VALUES (?, ?, ?)').run(friend, addDays(now, -31), 500000)
+}
+
+/** A year of an invented lunch box business, to show a second book. */
+function fillShop(db: DatabaseSync) {
+  const roll = dice(11)
+  const between = (a: number, b: number) => Math.round(a + roll() * (b - a))
+  const now = today()
+  const rows: Parameters<typeof saveRows>[1] = []
+  db.prepare('INSERT INTO accounts (name, kind, last4, opening_balance) VALUES (?, ?, ?, ?)').run('Neem Bank Current', 'bank', '6034', 3500000)
+  const add = (date: string, description: string, rupees: number, category: string) => {
+    if (date <= now) rows.push({ date, account: 'Neem Bank Current', description, amount: rupees * 100, category })
+  }
+  for (let back = 11; back >= 0; back--) {
+    const m = addMonths(now.slice(0, 7), -back)
+    const day = (d: number) => `${m}-${String(d).padStart(2, '0')}`
+    for (const d of [7, 14, 21, 28]) {
+      add(day(d), 'UPI/Lunch box orders', between(15500, 21500) + (11 - back) * 350, 'Sales')
+      add(day(d - 2), 'UPI/Green Leaf Mart', -between(5200, 7400), 'Stock and materials')
+      add(day(d - 1), 'UPI/Paper Box Supply', -between(600, 1100), 'Packaging')
+    }
+    add(day(1), 'UPI/Kitchen rent', -9000, 'Shop rent')
+    add(day(5), 'UPI/Kitchen helper', -11000, 'Wages')
+    add(day(10), 'UPI/City Power/Bill', -between(1400, 2300), 'Electricity')
+    add(day(20), 'UPI/Scooter fuel', -between(1500, 2600), 'Delivery and travel')
+  }
+  saveRows(db, rows, null, 'Demo entries')
+}
+
+/** The demo's two books, kept in memory only. */
+export function demoShelf(): Shelf {
+  const shelf = new Shelf(null)
+  fillDemo(shelf.get(shelf.create('Home', 'personal', DESIGNS[0].look).id)!.db)
+  fillShop(shelf.get(shelf.create('Lunch box business', 'business', DESIGNS[1].look).id)!.db)
+  return shelf
 }
