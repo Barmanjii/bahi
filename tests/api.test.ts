@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { MonthView } from '../shared/types.ts'
+import { today } from '../shared/dates.ts'
+import { buildApp } from '../server/app.ts'
+import { openLedger } from '../server/db.ts'
+import { fillDemo } from '../server/demo.ts'
+
+/** A fresh ledger in memory with a small client around it. */
+function fresh() {
+  const db = openLedger(':memory:')
+  const app = buildApp(db, false)
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const r = await app.request(`http://localhost${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined })
+    return { status: r.status, json: await r.json() as any }
+  }
+  return { db, call }
+}
+
+const CSV = `Date,Account,Description,Amount,Category
+2026-11-01,Home Bank,Salary,90000,Salary
+2026-11-02,Home Bank,Rent,-20000,Rent
+2026-11-03,Home Bank,Flatmate share of rent,8000,Rent
+2026-11-04,Home Bank,Tea,-20,Eating out
+2026-11-04,Home Bank,Tea,-20,Eating out
+2026-11-05,Home Bank,Card payment,-5000,Card bills
+2026-11-06,Home Bank,Loan money,50000,Loan repayments
+2026-11-07,Home Bank,Loan EMI,-3000,Loan repayments`
+
+test('loading a file twice adds nothing, and equal charges on one day both stay', async () => {
+  const { call } = fresh()
+  assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 8, already: 0, skipped: 0 })
+  assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 0, already: 8, skipped: 0 })
+})
+
+test('card bills and borrowed money do not count as spending or income', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: CSV })
+  const m: MonthView = (await call('GET', '/api/month/2026-11')).json
+  assert.equal(m.totals.in, 9000000)
+  assert.equal(m.totals.spend, 1204000)
+  assert.equal(m.totals.loan, 300000)
+  assert.equal(m.totals.left, 9000000 - 1204000 - 300000)
+  assert.equal(m.hiddenCardSpend, 500000)
+  assert.deepEqual(m.moved.find((x) => x.name === 'Borrowed'), { name: 'Borrowed', in: 5000000, out: 0 })
+})
+
+test('a balance stays blank until an opening balance is given', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Home Bank', kind: 'bank' })
+  assert.equal((await call('GET', '/api/setup')).json.accounts[0].balance, null)
+  await call('PUT', '/api/accounts/1', { name: 'Home Bank', kind: 'bank', openingBalance: 100 })
+  assert.equal((await call('GET', '/api/setup')).json.accounts[0].balance, 100)
+})
+
+test('sorting one payment can sort the rest, and new imports follow', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: CSV })
+  const setup = (await call('GET', '/api/setup')).json
+  const shopping = setup.categories.find((c: any) => c.name === 'Shopping').id
+  const tea = (await call('GET', '/api/transactions?q=tea')).json.rows[0]
+  assert.equal((await call('PATCH', `/api/transactions/${tea.id}`, { categoryId: shopping })).json.others, 1)
+  await call('PATCH', `/api/transactions/${tea.id}`, { categoryId: shopping, everywhere: true })
+  await call('POST', '/api/import', { text: 'Date,Description,Amount\n2026-12-01,Tea,-20', accountId: 1 })
+  assert.ok((await call('GET', '/api/transactions?q=tea')).json.rows.every((t: any) => t.categoryId === shopping))
+})
+
+test('other sites and other hosts are refused', async () => {
+  const { call } = fresh()
+  assert.equal((await call('GET', '/api/setup', undefined, { host: 'evil.example' })).status, 403)
+  assert.equal((await call('GET', '/api/setup', undefined, { origin: 'https://evil.example' })).status, 403)
+  assert.equal((await call('POST', '/api/delete_everything', { confirm: 'delete' }, { 'content-type': 'text/plain' })).status, 415)
+})
+
+test('a full card number is refused', async () => {
+  const { call } = fresh()
+  assert.equal((await call('POST', '/api/accounts', { name: 'Card', kind: 'card', last4: '4111111111111111' })).status, 400)
+})
+
+test('export holds everything and delete removes it', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: CSV })
+  assert.equal((await call('GET', '/api/export')).json.transactions.length, 8)
+  await call('POST', '/api/delete_everything', { confirm: 'delete' })
+  assert.equal((await call('GET', '/api/export')).json.transactions.length, 0)
+})
+
+test('card payments settle a bill in parts, and a later bill is untouched', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Card', kind: 'card' })
+  for (const [statementDate, dueDate] of [['2026-10-10', '2026-10-30'], ['2026-11-10', '2026-11-30']]) await call('POST', '/api/bills', { accountId: 1, statementDate, dueDate, total: 100000 })
+  const pay = async (date: string, amount: number) => {
+    const { categories } = (await call('GET', '/api/setup')).json
+    await call('POST', '/api/transactions', { accountId: 1, date, amount, description: 'Payment received', categoryId: categories.find((c: any) => c.name === 'Card bills').id })
+    return (await call('GET', '/api/setup')).json.bills.map((b: any) => [b.statementDate, b.paid, b.paidOn])
+  }
+  assert.deepEqual(await pay('2026-10-20', 40000), [['2026-11-10', 0, null], ['2026-10-10', 40000, null]])
+  assert.deepEqual(await pay('2026-10-28', 70000), [['2026-11-10', 0, null], ['2026-10-10', 100000, '2026-10-28']])
+})
+
+test('a card EMI is marked as part of the card bill', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Card', kind: 'card' })
+  await call('POST', '/api/loans', { name: 'Phone', direction: 'borrowed', principal: 1200000, months: 12, firstDue: today(), accountId: 1 })
+  const { dues } = (await call('GET', `/api/month/${today().slice(0, 7)}`)).json
+  assert.deepEqual(dues.map((d: any) => [d.name, d.amount, d.onCard]), [['Phone', 100000, true]])
+})
+
+test('a loan can be corrected, and nonsense interest is refused', async () => {
+  const { call } = fresh()
+  const loan = { name: 'Bank', direction: 'borrowed', principal: 1200000, months: 12, firstDue: '2026-01-05' }
+  await call('POST', '/api/loans', loan)
+  await call('PUT', '/api/loans/1', { ...loan, name: 'Other bank', emi: 200000 })
+  assert.deepEqual((({ name, emi }) => [name, emi])((await call('GET', '/api/setup')).json.loans[0]), ['Other bank', 200000])
+  assert.equal((await call('POST', '/api/loans', { ...loan, rate: 'lots' })).status, 400)
+})
+
+test('a statement can be taken out again', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: CSV, file: 'november.csv' })
+  await call('POST', '/api/import', { text: CSV, file: 'again.csv' })
+  const { imports } = (await call('GET', '/api/setup')).json
+  assert.deepEqual(imports.map((i: any) => [i.name, i.count]), [['november.csv', 8]])
+  await call('DELETE', `/api/imports/${imports[0].id}`)
+  assert.equal((await call('GET', '/api/transactions')).json.count, 0)
+})
+
+test('only entries typed by hand can have their amount changed', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: CSV })
+  const entry = { accountId: 1, date: '2026-11-09', amount: -500, description: 'Coffee' }
+  assert.equal((await call('PATCH', '/api/transactions/1', entry)).status, 400)
+  await call('POST', '/api/transactions', entry)
+  const row = (await call('GET', '/api/transactions?q=coffee')).json.rows[0]
+  await call('PATCH', `/api/transactions/${row.id}`, { ...entry, amount: -700, description: 'Lunch' })
+  assert.equal((await call('GET', '/api/transactions?q=lunch')).json.rows[0].amount, -700)
+})
+
+test('a backup restores exactly, and a damaged one changes nothing', async () => {
+  const a = fresh(), b = fresh()
+  fillDemo(a.db)
+  const { exportedOn, ...saved } = (await a.call('GET', '/api/export')).json
+  assert.equal((await b.call('POST', '/api/restore', saved)).status, 200)
+  assert.deepEqual((await b.call('GET', '/api/export')).json, { exportedOn, ...saved })
+  const broken = { ...saved, transactions: [{ ...saved.transactions[0], account_id: 999 }] }
+  assert.equal((await b.call('POST', '/api/restore', broken)).status, 400)
+  assert.deepEqual((await b.call('GET', '/api/export')).json, { exportedOn, ...saved })
+})
+
+test('an April to March year picks up the right months', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: 'Date,Account,Description,Amount\n2026-03-31,Bank,Before,-10\n2026-04-01,Bank,First,-20\n2027-03-31,Bank,Last,-30\n2027-04-01,Bank,After,-40' })
+  const y = (await call('GET', '/api/year/2026?first=4')).json
+  assert.equal(y.label, '2026-27')
+  assert.equal(y.months.reduce((s: number, m: any) => s + m.spend, 0), 5000)
+})
+
+test('demo data fills every screen', async () => {
+  const { db, call } = fresh()
+  fillDemo(db)
+  const setup = (await call('GET', '/api/setup')).json
+  assert.equal(setup.accounts.length, 4)
+  assert.ok((await call('GET', '/api/apps')).json.some((a: any) => a.merchant === 'Netflix' && a.active))
+  const m: MonthView = (await call('GET', `/api/month/${setup.months.at(-2)}`)).json
+  assert.ok(m.dues.length >= 4 && m.totals.left > 0 && m.hiddenCardSpend === 0)
+})

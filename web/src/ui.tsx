@@ -1,0 +1,96 @@
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import type { Setup } from '../../shared/types.ts'
+import { rupees, toPaise } from './lib.ts'
+
+export interface Ledger { setup: Setup; version: number; changed: () => void; say: (text: string) => void; open: (dialog: ReactNode) => void; close: () => void }
+export const LedgerContext = createContext<Ledger>(null!)
+export const useLedger = () => useContext(LedgerContext)
+
+/** An amount set in figures that line up in columns. */
+export const Money = ({ paise, exact = false, sign = false }: { paise: number; exact?: boolean; sign?: boolean }) =>
+  <span className="money">{sign && paise > 0 ? '+' : ''}{rupees(paise, exact)}</span>
+
+export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <div className="empty"><h2>{title}</h2>{children}</div>
+export const Problem = ({ text }: { text: string }) => <p className="problem" role="alert">{text}</p>
+
+/** A native dialog, so focus and Escape behave the way the browser intends. */
+export function Dialog({ title, children }: { title: string; children: ReactNode }) {
+  const { close } = useLedger()
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => { ref.current?.showModal() }, [])
+  return (
+    <dialog ref={ref} aria-labelledby={id} onClose={close} onMouseDown={(e) => { if (e.target === ref.current) ref.current?.close() }}>
+      <div className="dialog-body">
+        <header><h2 id={id}>{title}</h2><button className="quiet" type="button" onClick={() => ref.current?.close()}>Close</button></header>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+/** A form that shows the server's reason when saving fails and never saves twice. */
+export function Form({ save, action, done, children, extra }: { save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode }) {
+  const { changed, say, close } = useLedger()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try { await save(new FormData(e.currentTarget)); changed(); say(done); close() }
+    catch (reason) { setError((reason as Error).message); setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit}>
+      <div className="fields">{children}</div>
+      {error && <Problem text={error} />}
+      <footer>{extra}<button className="primary" disabled={busy}>{action}</button></footer>
+    </form>
+  )
+}
+
+export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
+  return <label className={wide ? 'field wide' : 'field'}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+}
+export const AmountInput = ({ name, value, required, autoFocus }: { name: string; value?: number | null; required?: boolean; autoFocus?: boolean }) =>
+  <span className="amount-input"><i aria-hidden="true">₹</i><input name={name} inputMode="decimal" autoComplete="off" defaultValue={value === null || value === undefined ? '' : value / 100} required={required} autoFocus={autoFocus} /></span>
+
+/** Reads an amount field. Blank gives null, nonsense gives a clear error. */
+export function money(f: FormData, key: string, label: string): number | null {
+  const raw = String(f.get(key) ?? '').trim()
+  if (!raw) return null
+  const n = toPaise(raw)
+  if (n === null) throw new Error(`${label} is not a number.`)
+  return n
+}
+export const str = (f: FormData, key: string) => String(f.get(key) ?? '').trim() || null
+export const idIn = (f: FormData, key: string) => (f.get(key) ? Number(f.get(key)) : null)
+
+export function AccountSelect({ name, value, only, blank }: { name: string; value?: number | null; only?: string; blank?: string }) {
+  const { setup } = useLedger()
+  return (
+    <select name={name} defaultValue={value ?? ''}>
+      {blank && <option value="">{blank}</option>}
+      {setup.accounts.filter((a) => (!only || a.kind === only) && (!a.closed || a.id === value)).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </select>
+  )
+}
+
+export const KINDS = { spend: 'Spending', income: 'Income', loan: 'Loan repayment', invest: 'Investment', moved: 'Moved, not counted' } as const
+
+/** Categories grouped by how they count. */
+export function CategoryOptions({ blank }: { blank?: string }) {
+  const { setup } = useLedger()
+  return (
+    <>
+      {blank && <option value="">{blank}</option>}
+      {Object.entries(KINDS).map(([kind, label]) => (
+        <optgroup key={kind} label={label}>
+          {setup.categories.filter((c) => c.kind === kind).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </optgroup>
+      ))}
+    </>
+  )
+}

@@ -1,0 +1,157 @@
+import { createHash } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { isDate, today } from '../shared/dates.ts'
+import { merchantOf } from '../shared/merchant.ts'
+import type { CategoryKind, ImportPreview, Mapping } from '../shared/types.ts'
+import { atomically } from './db.ts'
+
+/** Splits CSV text into rows, honouring quotes, commas, semicolons and tabs. */
+export function parseCsv(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '')
+  const sample = clean.split('\n').slice(0, 30).join('\n')
+  const separator = [',', '\t', ';'].sort((a, b) => sample.split(b).length - sample.split(a).length)[0]
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < clean.length; i++) {
+    const c = clean[i]
+    if (quoted) {
+      if (c !== '"') cell += c
+      else if (clean[i + 1] === '"') { cell += '"'; i++ }
+      else quoted = false
+    } else if (c === '"' && cell.trim() === '') { quoted = true; cell = '' }
+    else if (c === separator) { row.push(cell.trim()); cell = '' }
+    else if (c === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = '' }
+    else if (c !== '\r') cell += c
+  }
+  row.push(cell.trim())
+  rows.push(row)
+  return rows.filter((r) => r.some(Boolean))
+}
+
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+
+/** Reads the date styles Indian banks use. Day always comes before month. */
+export function readDate(value: string): string | null {
+  const v = value.trim()
+  let m = v.match(/^(\d{4})-(\d\d)-(\d\d)/)
+  let out = m && `${m[1]}-${m[2]}-${m[3]}`
+  if (!out && (m = v.match(/^(\d{1,2})[/\-. ](\d{1,2}|[a-z]{3,9})[/\-., ]+(\d{4}|\d\d)\b/i))) {
+    const month = /^\d/.test(m[2]) ? Number(m[2]) : MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1
+    out = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  }
+  return isDate(out) ? out : null
+}
+
+/** Reads an amount into paise. Understands 1,23,456.78, (500), 500 Dr and a rupee sign. */
+export function readAmount(value: string): number | null {
+  const v = value.trim()
+  if (!v || v === '-') return null
+  const digits = v.replace(/₹|rs\.?|inr|,|\s|\(|\)|[cd]r\.?$/gi, '')
+  if (!/^[+-]?\d*\.?\d+$/.test(digits)) return null
+  const n = Math.round(Number(digits) * 100)
+  return /^\(.*\)$/.test(v) || /dr\.?$/i.test(v) ? -Math.abs(n) : n
+}
+
+/** Guesses which column is which from the headings. */
+export function guessMapping(columns: string[]): Mapping {
+  const find = (...tests: RegExp[]) => {
+    for (const t of tests) { const i = columns.findIndex((c) => t.test(c)); if (i >= 0) return i }
+    return null
+  }
+  const debit = find(/withdraw|debit|\bdr\b/i)
+  const credit = find(/deposit|credit|\bcr\b/i)
+  const both = debit !== null && credit !== null && debit !== credit
+  return {
+    date: find(/^(transaction |txn |tran )?date/i, /date/i) ?? 0,
+    description: find(/narration|description|particular|details|remark|merchant/i) ?? 1,
+    amount: both ? null : find(/amount/i),
+    debit: both ? debit : null, credit: both ? credit : null,
+    account: find(/^account( name)?$/i), category: find(/^category$/i), flip: false,
+  }
+}
+
+/** Turns statement text into rows ready to check, listing every line it could not read. */
+export function readStatement(text: string, chosen?: Mapping): ImportPreview {
+  const all = parseCsv(text)
+  const at = Math.max(0, all.findIndex((r) => r.some((c) => /date/i.test(c)) && r.some((c) => /amount|debit|credit|withdraw|deposit/i.test(c))))
+  const columns = all[at] ?? []
+  const mapping = chosen ?? guessMapping(columns)
+  const rows: ImportPreview['rows'] = []
+  const skipped: ImportPreview['skipped'] = []
+  all.slice(at + 1).forEach((r, i) => {
+    const line = at + i + 2
+    const date = readDate(r[mapping.date] ?? '')
+    let amount: number | null
+    if (mapping.amount !== null) amount = readAmount(r[mapping.amount] ?? '')
+    else {
+      const out = readAmount(r[mapping.debit ?? -1] ?? '')
+      const into = readAmount(r[mapping.credit ?? -1] ?? '')
+      amount = out === null && into === null ? null : Math.abs(into ?? 0) - Math.abs(out ?? 0)
+    }
+    if (!date || amount === null) return void skipped.push({ line, why: date ? 'no amount' : 'no date' })
+    if (amount === 0) return void skipped.push({ line, why: 'amount is zero' })
+    rows.push({
+      date, amount: mapping.flip ? -amount : amount,
+      description: (r[mapping.description] ?? '').replace(/\s+/g, ' ') || 'No description',
+      account: mapping.account === null ? null : r[mapping.account] || null,
+      category: mapping.category === null ? null : r[mapping.category] || null,
+    })
+  })
+  return { columns, mapping, rows, total: rows.length, skipped }
+}
+
+/** Best guess at how a category from another tool should count. */
+export function guessKind(name: string): CategoryKind {
+  if (/salary|income|interest earned/i.test(name)) return 'income'
+  if (/card bill|own transfer|self transfer|friend|lent/i.test(name)) return 'moved'
+  if (/invest|sip|mutual/i.test(name)) return 'invest'
+  if (/loan|\bemi\b/i.test(name)) return 'loan'
+  return 'spend'
+}
+
+/**
+ * Saves rows. The fingerprint counts repeats within the file, so two equal
+ * charges on one day are both kept while loading the same file again adds nothing.
+ */
+export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallbackAccount: number | null, file?: string) {
+  const accounts = new Map(db.prepare('SELECT id, name FROM accounts').all().map((a) => [String(a.name).toLowerCase(), Number(a.id)]))
+  const categories = new Map(db.prepare('SELECT id, name FROM categories').all().map((c) => [String(c.name).toLowerCase(), Number(c.id)]))
+  const rules = new Map(db.prepare('SELECT merchant, category_id FROM rules').all().map((r) => [String(r.merchant), Number(r.category_id)]))
+  const seen = new Map<string, number>()
+  const insert = db.prepare(`INSERT OR IGNORE INTO transactions
+    (account_id, date, description, merchant, amount, category_id, fingerprint, import_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+  return atomically(db, () => {
+    let added = 0
+    const batch = file ? Number(db.prepare('INSERT INTO imports (name, added_on) VALUES (?, ?)').run(file, today()).lastInsertRowid) : null
+    for (const r of rows) {
+      let account = fallbackAccount
+      if (r.account) {
+        const key = r.account.toLowerCase()
+        if (!accounts.has(key)) {
+          const kind = /card/i.test(r.account) ? 'card' : 'bank'
+          accounts.set(key, Number(db.prepare('INSERT INTO accounts (name, kind) VALUES (?, ?)').run(r.account, kind).lastInsertRowid))
+        }
+        account = accounts.get(key)!
+      }
+      if (account === null) throw new Error('Choose the account these rows belong to.')
+      const merchant = merchantOf(r.description)
+      let category = rules.get(merchant) ?? null
+      if (r.category) {
+        const key = r.category.toLowerCase()
+        if (!categories.has(key)) {
+          categories.set(key, Number(db.prepare('INSERT INTO categories (name, kind) VALUES (?, ?)').run(r.category, guessKind(r.category)).lastInsertRowid))
+        }
+        category = categories.get(key)!
+      }
+      const base = [account, r.date, r.amount, r.description.toLowerCase()].join('|')
+      const nth = (seen.get(base) ?? 0) + 1
+      seen.set(base, nth)
+      const fingerprint = createHash('sha256').update(`${base}|${nth}`).digest('hex')
+      added += Number(insert.run(account, r.date, r.description, merchant, r.amount, category, fingerprint, batch).changes)
+    }
+    if (batch && !added) db.prepare('DELETE FROM imports WHERE id = ?').run(batch)
+    return { added, already: rows.length - added }
+  })
+}

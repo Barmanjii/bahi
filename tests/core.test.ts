@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { addMonthsToDate, isDate } from '../shared/dates.ts'
+import { emiFor, loanStatus, payExtra, schedule } from '../shared/loan.ts'
+import { merchantOf } from '../shared/merchant.ts'
+import { findPattern } from '../shared/recurring.ts'
+import { readAmount, readDate, readStatement } from '../server/importer.ts'
+
+test('month ends stay inside the month', () => {
+  assert.equal(addMonthsToDate('2026-01-31', 1), '2026-02-28')
+  assert.equal(isDate('2026-02-30'), false)
+})
+
+test('EMI matches the standard bank formula', () => {
+  // 1,00,000 at 12% for 12 months is the textbook 8,884.88.
+  assert.equal(emiFor(10000000, 12, 12), 888488)
+  assert.equal(emiFor(1200000, 0, 12), 100000)
+})
+
+test('a loan clears exactly and its parts add up', () => {
+  const loan = { principal: 10000000, rate: 12, emi: 888488, firstDue: '2026-01-05' }
+  const rows = schedule(loan)
+  assert.equal(rows.at(-1)!.balance, 0)
+  assert.equal(rows.reduce((s, r) => s + r.paid - r.interest, 0), loan.principal)
+  const s = loanStatus(loan, [], '2026-06-05')
+  assert.equal(s.instalmentsPaid, 6)
+  assert.equal(s.outstanding + s.paidPrincipal, loan.principal)
+  assert.equal(s.next!.date, '2026-07-05')
+})
+
+test('a rounded EMI never adds a month for a few leftover paise', () => {
+  for (const [principal, rate, months] of [[26500000, 11.9, 36], [5000000, 10.5, 60], [2399000, 14, 9], [400000000, 8.6, 240]] as const) {
+    const rows = schedule({ principal, rate, emi: emiFor(principal, rate, months), firstDue: '2026-01-05' })
+    assert.equal(rows.length, months)
+    assert.equal(rows.at(-1)!.balance, 0)
+  }
+})
+
+test('an EMI below the interest is reported, not looped', () => {
+  const s = loanStatus({ principal: 10000000, rate: 24, emi: 100000, firstDue: '2026-01-05' }, [], '2026-06-05')
+  assert.equal(s.neverEnds, true)
+})
+
+test('paying extra saves months and interest', () => {
+  const r = payExtra({ principal: 26500000, rate: 11.9, emi: emiFor(26500000, 11.9, 36), firstDue: '2026-01-05' }, [], '2026-06-01', 200000)
+  assert.ok(r.monthsSaved > 0 && r.interestSaved > 0)
+})
+
+test('repeating charges need a steady gap and a steady price', () => {
+  const monthly = ['2026-08-04', '2026-09-04', '2026-10-04', '2026-11-04'].map((date) => ({ date, amount: 49900 }))
+  assert.equal(findPattern(monthly, '2026-11-20')!.next, '2026-12-04')
+  assert.equal(findPattern([...monthly, { date: '2026-12-04', amount: 64900 }], '2026-12-05')!.change, 15000)
+  assert.equal(findPattern(monthly, '2027-03-01')!.active, false)
+  assert.equal(findPattern(['2026-08-04', '2026-08-09', '2026-10-01'].map((date) => ({ date, amount: 100 })), '2026-10-02'), null)
+  assert.equal(findPattern(monthly.map((c, i) => ({ ...c, amount: 1000 * (i * i + 1) })), '2026-11-20'), null)
+})
+
+test('bank dates and amounts', () => {
+  assert.equal(readDate('05/12/2026'), '2026-12-05')
+  assert.equal(readDate('5-Dec-26'), '2026-12-05')
+  assert.equal(readDate('05 Dec 2026 10:22'), '2026-12-05')
+  assert.equal(readDate('31/02/2026'), null)
+  assert.equal(readAmount('1,23,456.78'), 12345678)
+  assert.equal(readAmount('₹ 500.00 Dr'), -50000)
+  assert.equal(readAmount('(20)'), -2000)
+  assert.equal(readAmount('Closing'), null)
+})
+
+test('names come out of bank narrations', () => {
+  assert.equal(merchantOf('PCD/0000/NETFLIX/1111222233334444/10:00'), 'Netflix')
+  assert.equal(merchantOf('UPI/SHARMA KIRANA/100000000001/UPI'), 'Sharma Kirana')
+  assert.equal(merchantOf('UPI/Axis/100000000002/payment on CRED'), 'CRED')
+})
+
+test('statement with heading lines, debit and credit columns', () => {
+  const p = readStatement(['Account statement,,,', 'Name,Someone,,', 'Txn Date,Narration,Withdrawal Amt,Deposit Amt',
+    '01/12/2026,"UPI/SHOP, ONE",250.00,', '02/12/2026,Salary,,"90,000.00"', ',Closing balance,,'].join('\n'))
+  assert.deepEqual(p.rows.map((r) => r.amount), [-25000, 9000000])
+  assert.equal(p.rows[0].description, 'UPI/SHOP, ONE')
+  assert.deepEqual(p.skipped, [{ line: 6, why: 'no date' }])
+})

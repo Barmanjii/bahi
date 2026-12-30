@@ -1,0 +1,88 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { addDays, addMonths, addMonthsToDate, daysIn, today } from '../shared/dates.ts'
+import { emiFor } from '../shared/loan.ts'
+import { saveRows } from './importer.ts'
+
+/** Same made up numbers every time, so screenshots and tests do not drift. */
+function dice(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296
+    return seed / 4294967296
+  }
+}
+
+/** Fills an empty ledger with thirteen months of an invented person's money. */
+export function fillDemo(db: DatabaseSync) {
+  const roll = dice(7)
+  const between = (a: number, b: number) => Math.round(a + roll() * (b - a))
+  const now = today()
+  const rows: Parameters<typeof saveRows>[1] = []
+  const add = (date: string, account: string, description: string, rupees: number, category: string) => {
+    if (date <= now) rows.push({ date, account, description, amount: Math.round(rupees * 100), category })
+  }
+  const account = db.prepare('INSERT INTO accounts (name, kind, last4, credit_limit, opening_balance) VALUES (?, ?, ?, ?, ?)')
+  account.run('Neem Bank Savings', 'bank', '4821', null, 6400000)
+  account.run('Salary Account', 'bank', '1190', null, 1850000)
+  account.run('Marigold Rewards Card', 'card', '7702', 15000000, null)
+  account.run('Highway Fuel Card', 'card', '3358', 8000000, null)
+  const limit = db.prepare('UPDATE categories SET monthly_limit = ? WHERE name = ?')
+  for (const [name, rupees] of [['Groceries', 6000], ['Eating out', 4000], ['Fuel and travel', 4500], ['Shopping', 4000], ['Rent', 16500], ['Phone and utilities', 2500], ['Subscriptions', 1500]] as const) limit.run(rupees * 100, name)
+
+  const bank = 'Neem Bank Savings', pay = 'Salary Account', gold = 'Marigold Rewards Card', fuel = 'Highway Fuel Card'
+  const shops = ['Fresh Basket', 'Sharma Kirana', 'Green Leaf Mart'], food = ['Dosa Corner', 'Zomato', 'Swiggy', 'Chai Point', 'Biryani House']
+  for (let back = 12; back >= 0; back--) {
+    const m = addMonths(now.slice(0, 7), -back)
+    const day = (d: number) => `${m}-${String(Math.min(d, daysIn(m))).padStart(2, '0')}`
+    add(day(1), pay, 'NEFT/BLUE KITE TECHNOLOGIES/SALARY', back > 7 ? 84000 : 92000, 'Salary')
+    add(day(2), pay, 'UPI/Self transfer/to savings', -70000, 'Own transfers')
+    add(day(2), bank, 'UPI/Self transfer/from salary', 70000, 'Own transfers')
+    add(day(3), bank, 'UPI/Lakeview Homes/Rent', -16500, 'Rent')
+    add(day(5), bank, 'ACH/LOTUS FINANCE/EMI', -emiFor(26500000, 11.9, 36) / 100, 'Loan repayments')
+    add(day(7), bank, 'ACH/Index Fund SIP', -7500, 'Investments')
+    add(day(8), bank, 'UPI/Airtel/Broadband', -589, 'Phone and utilities')
+    add(day(14), bank, 'UPI/City Power/Bill', -between(620, 1480), 'Phone and utilities')
+    add(day(9), bank, 'UPI/Ma/Home', -3500, 'Family')
+    add(day(4), gold, 'NETFLIX COM MUMBAI', back > 3 ? -499 : -649, 'Subscriptions')
+    add(day(11), gold, 'SPOTIFY SI MUMBAI', -119, 'Subscriptions')
+    add(day(19), gold, 'GOOGLE ONE', -130, 'Subscriptions')
+    add(day(22), fuel, 'CHATGPT SUBSCRIPTION', -399, 'Subscriptions')
+    if (back > 5) add(day(16), gold, 'CORNER GYM', -999, 'Health')
+    if (back < 4) add(day(12), gold, `LAPTOP EMI ${4 - back} OF 9`, -2666, 'Loan repayments')
+    for (let d = 2; d <= daysIn(m); d += between(2, 4)) { const n = between(140, 980); add(day(d), roll() > 0.4 ? bank : gold, `UPI/${shops[between(0, 2)]}`, -n, 'Groceries') }
+    for (let d = 1; d <= daysIn(m); d += between(3, 6)) { const n = between(120, 890); add(day(d), gold, food[between(0, 4)], -n, 'Eating out') }
+    for (let d = 6; d <= daysIn(m); d += between(8, 12)) { const n = between(400, 1300); add(day(d), fuel, 'BPCL PUMP HIGHWAY', -n, 'Fuel and travel') }
+    if (roll() > 0.35) { const n = between(700, 5200); add(day(between(10, 26)), gold, roll() > 0.5 ? 'AMAZON IN' : 'MYNTRA', -n, 'Shopping') }
+    if (roll() > 0.6) add(day(between(4, 25)), bank, 'UPI/Care Pharmacy', -between(150, 900), 'Health')
+    if (back === 4) add(day(20), bank, 'UPI/TRAIN AND STAY/Goa', -14200, 'Fuel and travel')
+  }
+  // Each bill is what the card really bought since the bill before it, and every bill but the newest is paid from the bank.
+  const billed: { card: string; statement: string; due: string; total: number }[] = []
+  for (const [card, days, label] of [[gold, 12, 'Marigold bill'], [fuel, 9, 'Highway bill']] as const) {
+    const statement = (back: number) => addMonthsToDate(addDays(now, -days), -back)
+    const bought = rows.filter((r) => r.account === card)
+    for (let back = 11; back >= 0; back--) {
+      const total = -bought.filter((r) => r.date > statement(back + 1) && r.date <= statement(back)).reduce((s, r) => s + r.amount, 0)
+      if (!total) continue
+      billed.push({ card, statement: statement(back), due: addDays(statement(back), 20), total })
+      const paid = back ? total / 100 : card === gold ? 2000 : 0
+      const on = addDays(statement(back), back ? 16 : 7)
+      if (!paid) continue
+      add(on, bank, `UPI/CRED/${label}`, -paid, 'Card bills')
+      add(on, card, 'PAYMENT RECEIVED', paid, 'Card bills')
+    }
+  }
+  const lately = addDays(now, -2)
+  add(lately, bank, 'UPI/NEW STATIONERS/84412', -340, 'Other')
+  saveRows(db, rows, null, 'Demo entries')
+  db.prepare(`UPDATE transactions SET category_id = NULL WHERE description LIKE '%NEW STATIONERS%'`).run()
+
+  const cardId = (name: string) => Number(db.prepare('SELECT id FROM accounts WHERE name = ?').get(name)!.id)
+  const bill = db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum, paid_on) VALUES (?, ?, ?, ?, ?, ?)')
+  for (const b of billed) bill.run(cardId(b.card), b.statement, b.due, b.total, Math.round(b.total / 2000) * 100, null)
+  const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const start = `${addMonths(now.slice(0, 7), -14)}-05`
+  loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank))
+  loan.run('Laptop EMI', 'borrowed', 2399000, 0, 266600, `${addMonths(now.slice(0, 7), -3)}-12`, cardId(gold))
+  const friend = loan.run('Rohan, bike repair', 'lent', 1500000, 0, null, addMonthsToDate(now, -4), null).lastInsertRowid
+  db.prepare('INSERT INTO loan_payments (loan_id, date, amount) VALUES (?, ?, ?)').run(friend, addDays(now, -31), 500000)
+}
