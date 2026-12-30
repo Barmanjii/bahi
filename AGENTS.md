@@ -1,0 +1,38 @@
+# Repository guide
+
+Instructions for coding agents and contributors.
+
+## Commands
+
+```bash
+npm run typecheck
+npm test               # one file: node --test tests/books.test.ts
+npm run test:browser   # one file: npx playwright test e2e/books.spec.ts
+npm run demo           # http://localhost:4321 with sample data
+```
+
+`test:browser` and `demo` build the front end first. A direct `npx playwright test` does not, so run `npm run build` before it.
+
+## Rules
+
+- Never add real financial data anywhere, including tests, screenshots and commit messages.
+- Money is an integer number of paise. Dates are `YYYY-MM-DD` strings, months are `YYYY-MM`.
+- The server listens on `127.0.0.1` only. Do not add an option to change that while there is no login.
+- No outbound requests, analytics, remote fonts or remote images.
+- Do not add a dependency when Node, React or the browser already covers the need.
+- API route segments use `snake_case`. Writes accept JSON only.
+- Exported functions have a one line comment that says what they do.
+
+## Design
+
+- `Anek` sets what the app prints. `--hand` sets what the user wrote. Dense tables stay in print.
+- Use the CSS variables in `web/src/style.css`. Write colours as `light-dark(light, dark)`.
+- Appearance options are declared in `shared/look.ts`. Each needs a matching `[data-…]` rule in `style.css`.
+- Text contrast is at least 4.5:1. Colour is never the only signal.
+- Animation is skipped under `prefers-reduced-motion`.
+
+## Structure
+
+- `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
+- `server/views.ts` computes the month, year and recurring views. Calculations shared with the front end are in `shared/`.
+- `web/src/lib.ts`: `api()` calls the open book, `request()` calls the server directly.
