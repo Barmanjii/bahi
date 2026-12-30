@@ -1,6 +1,6 @@
 name: CodeQL
 
-# GitHub's own security scan. It is free only for public repositories, so it waits until this one is public.
+# Runs only while the repository is public, where CodeQL is free.
 on:
   push:
     branches: [main]
