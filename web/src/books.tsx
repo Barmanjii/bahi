@@ -83,7 +83,7 @@ export function LookChooser() {
   const { book, reload, say } = useLedger()
   const { look } = book
   const pick = (next: Look) => attempt(async () => { await request(`books/${book.id}`, 'PUT', { name: book.name, look: next }); await reload() }, say)
-  const shown = (Object.keys(CHOICES) as (keyof Look)[]).filter((k) => look.style === 'book' || k === 'style' || k === 'cover')
+  const shown = (Object.keys(CHOICES) as (keyof Look)[]).filter((k) => look.style !== 'digital' || k === 'style' || k === 'cover')
   return (
     <>
       <Designs look={look} pick={pick} />

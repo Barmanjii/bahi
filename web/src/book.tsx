@@ -75,7 +75,7 @@ export function Slip({ note, kind }: { note: Note; kind: Kind }) {
 /** The cloth cover, which swings open the first time a book is opened in a browser tab. */
 export function Cover({ book }: { book: Book }) {
   const seen = `opened ${book.id}`
-  const [shut, setShut] = useState(() => drawn(book.look).style === 'book' && !sessionStorage.getItem(seen) && !calm())
+  const [shut, setShut] = useState(() => drawn(book.look).style !== 'digital' && !sessionStorage.getItem(seen) && !calm())
   useEffect(() => {
     if (!shut) return
     sessionStorage.setItem(seen, 'yes')

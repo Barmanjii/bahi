@@ -7,6 +7,8 @@ import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
 import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText } from './dialogs.tsx'
 import { api, day, go, inBook, monthName, rupees, useData } from './lib.ts'
+import { drawn } from '../../shared/look.ts'
+import { Leaf, Weave } from './thread.tsx'
 import type { Route } from './lib.ts'
 import { CategoryOptions, Empty, KINDS, Money, Problem, useLedger } from './ui.tsx'
 
@@ -101,7 +103,7 @@ function DueList({ dues }: { dues: Due[] }) {
 }
 
 export function MonthPage({ route }: { route: Route }) {
-  const { setup, version, open } = useLedger()
+  const { setup, version, open, book } = useLedger()
   const month = route.params.get('m') ?? setup.months.filter((m) => m <= setup.today.slice(0, 7)).at(-1)!
   const { data, error } = useData<MonthView>(`month/${month}`, version)
   const step = (by: number) => { const m = addMonths(month, by); return setup.months.includes(m) ? () => go('month', { m }) : null }
@@ -124,6 +126,22 @@ export function MonthPage({ route }: { route: Route }) {
           )}
         </>
   )
+  const inSide = <Side title="Money in" groups={[{ lines: data.income, total: t.in }]} total={t.in} month={month} empty="No income recorded this month.">
+    {drawn(book.look).style !== 'thread' && <PaceChart view={data} />}
+    <div className="notes">{notes}</div>
+  </Side>
+  const outSide = <Side title="Money out" groups={[{ name: 'Spending', lines: data.spend, total: t.spend }, { name: 'Loan repayments', lines: data.loan, total: t.loan }, { name: 'Invested', lines: data.invest, total: t.invest }]} total={t.spend + t.loan + t.invest} month={month} empty="Nothing spent this month." />
+  if (drawn(book.look).style === 'thread') return (
+    <>
+      <Weave key={data.month} view={data}>
+        <div className="weave-title"><h1>{monthName(month)} <span>{month.slice(0, 4)}</span></h1><Stepper label="month" back={step(-1)} next={step(1)} /></div>
+      </Weave>
+      <div className="spread">
+        <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}><div className="sides">{outSide}{inSide}</div><Leaf month={data.month} /></article>
+        <DueList dues={data.dues} />
+      </div>
+    </>
+  )
   return (
     <>
       <header className="page-head">
@@ -133,11 +151,8 @@ export function MonthPage({ route }: { route: Route }) {
       <div className="month-grid">
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
           <div className="sides">
-            <Side title="Money in" groups={[{ lines: data.income, total: t.in }]} total={t.in} month={month} empty="No income recorded this month.">
-              <PaceChart view={data} />
-              <div className="notes">{notes}</div>
-            </Side>
-            <Side title="Money out" groups={[{ name: 'Spending', lines: data.spend, total: t.spend }, { name: 'Loan repayments', lines: data.loan, total: t.loan }, { name: 'Invested', lines: data.invest, total: t.invest }]} total={t.spend + t.loan + t.invest} month={month} empty="Nothing spent this month." />
+            {inSide}
+            {outSide}
           </div>
           <div className={t.left < 0 ? 'balance short' : 'balance'}>
             <span>{t.left < 0 ? 'Short by' : running ? 'Left so far' : 'Left over'}</span>

@@ -5,7 +5,7 @@ export const PAPERS = { cream: 'Cream', white: 'White', squared: 'Squared' } as 
 export const INKS = { blue: 'Blue', black: 'Black', green: 'Green', violet: 'Violet' } as const
 export const PENS = { fountain: 'Fountain pen', ballpoint: 'Ballpoint', pencil: 'Pencil', none: 'No pen' } as const
 export const LETTERS = { hand: 'Handwriting', print: 'Print' } as const
-export const STYLES = { book: 'Paper book', digital: 'Digital' } as const
+export const STYLES = { book: 'Paper book', thread: 'Living thread', digital: 'Digital' } as const
 
 export interface Look {
   style: keyof typeof STYLES
@@ -27,6 +27,7 @@ export const CHOICES: { [K in keyof Look]: { label: string; options: Record<Look
 
 export const DESIGNS: { name: string; look: Look }[] = [
   { name: 'Bahi khata', look: { style: 'book', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'hand' } },
+  { name: 'Living thread', look: { style: 'thread', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'hand' } },
   { name: 'Office ledger', look: { style: 'book', cover: 'green', paper: 'cream', ink: 'black', pen: 'ballpoint', letters: 'print' } },
   { name: 'School notebook', look: { style: 'book', cover: 'blue', paper: 'squared', ink: 'violet', pen: 'pencil', letters: 'hand' } },
   { name: 'Black diary', look: { style: 'book', cover: 'black', paper: 'white', ink: 'black', pen: 'fountain', letters: 'hand' } },
