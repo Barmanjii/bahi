@@ -72,6 +72,11 @@ export function Slip({ note, kind }: { note: Note; kind: Kind }) {
   )
 }
 
+/** The letter ब, for बही, hanging from a sewn top line. It marks the cover of every book. */
+const Letter = () => (
+  <svg className="cover-letter" viewBox="0 0 64 64" aria-hidden="true"><path className="sewn" d="M5 13h54" /><path d="M45 19v40M45 29c-9-6-30-5-30 10s21 16 30 7M22 30l17 19" /></svg>
+)
+
 /** The cloth cover, which swings open the first time a book is opened in a browser tab. */
 export function Cover({ book }: { book: Book }) {
   const seen = `opened ${book.id}`
@@ -88,7 +93,7 @@ export function Cover({ book }: { book: Book }) {
   return (
     <div className="cover" aria-hidden="true">
       <div className="cover-board" onAnimationEnd={() => setShut(false)}>
-        <div className="cover-title"><strong>{book.name}</strong><span lang="hi">बही</span></div>
+        <div className="cover-title"><Letter /><strong>{book.name}</strong></div>
       </div>
     </div>
   )

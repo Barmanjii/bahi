@@ -1,5 +1,4 @@
 import '@fontsource-variable/anek-latin/standard.css'
-import '@fontsource/kalam/devanagari-700.css'
 import '@fontsource/kalam/latin-ext-400.css'
 import '@fontsource/kalam/latin-ext-700.css'
 import '@fontsource/kalam/latin-400.css'

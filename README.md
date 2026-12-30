@@ -1,3 +1,5 @@
+<img src="web/public/icon.svg" width="72" alt="">
+
 # Bahi
 
 [![CI](https://github.com/Barmanjii/bahi/actions/workflows/ci.yml/badge.svg)](https://github.com/Barmanjii/bahi/actions/workflows/ci.yml)
