@@ -9,6 +9,18 @@ Use [Conventional Commits](https://www.conventionalcommits.org) for titles: `fea
 
 Code conventions are in [AGENTS.md](AGENTS.md).
 
+## Pull request size
+
+One feature or fix per pull request. Split larger work into a stack, where each pull request targets the branch below it:
+
+```
+main <- feat/loans-api <- feat/loans-page <- feat/loans-chart
+```
+
+- Each one passes CI on its own.
+- Each one lists the whole stack in its description.
+- Merge from the bottom. After a squash merge, rebase the next branch: `git rebase --onto origin/main <old base> <branch>`.
+
 ## Test data
 
 Never commit or attach real statements, account numbers, names or amounts. Use invented ones. CI rejects ledger, statement and backup files.
