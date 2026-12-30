@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
 import { emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
 import { merchantOf } from '../shared/merchant.ts'
@@ -86,4 +87,12 @@ test('statement with heading lines, debit and credit columns', () => {
   assert.deepEqual(p.rows.map((r) => r.amount), [-25000, 9000000])
   assert.equal(p.rows[0].description, 'UPI/SHOP, ONE')
   assert.deepEqual(p.skipped, [{ line: 6, why: 'no date' }])
+})
+
+test('a card year runs from fee to fee', () => {
+  assert.deepEqual(cardYear('2024-03-10', '2026-03-09'), { from: '2025-03-10', to: '2026-03-09' })
+  assert.deepEqual(cardYear('2024-03-10', '2026-03-10'), { from: '2026-03-10', to: '2027-03-09' })
+  assert.deepEqual(cardYear('2027-01-15', '2026-12-30'), { from: '2026-01-15', to: '2027-01-14' })
+  assert.deepEqual(cardYear('2024-02-29', '2026-02-28'), { from: '2026-02-28', to: '2027-02-27' })
+  assert.deepEqual(cardYear(null, '2026-12-30'), { from: '2026-01-01', to: '2026-12-31' })
 })

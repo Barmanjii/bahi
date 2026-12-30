@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Account, AppRow, Bill, Due, ImportedFile, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import { CardCompare, CardWorth, EditTerms } from './cards.tsx'
 import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
 import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText, useAct } from './dialogs.tsx'
@@ -207,7 +208,7 @@ export function AccountsPage() {
   const act = useAct()
   const card = (a: Account) => {
     const bill = setup.bills.find((b) => b.accountId === a.id && !b.paidOn)
-    const past = setup.bills.filter((b) => b.accountId === a.id && b !== bill)
+    const past = setup.bills.filter((b) => b.accountId === a.id && b !== bill), facts = setup.cards.find((c) => c.accountId === a.id)
     const used = (bill ? bill.total - bill.paid : 0) + (a.sinceBill ?? 0)
     return (
       <li key={a.id} className="card">
@@ -218,9 +219,11 @@ export function AccountsPage() {
           <div><dt>Spent since the last bill</dt><dd>{a.sinceBill === null ? 'Add a bill to see' : <Money paise={a.sinceBill} exact />}</dd></div>
           <div><dt>Limit used</dt><dd>{a.creditLimit && a.sinceBill !== null ? `${Math.max(0, Math.round((used / a.creditLimit) * 100))}% of ${rupees(a.creditLimit)}` : a.creditLimit ? 'Add a bill to see' : 'Add the limit to see'}</dd></div>
         </dl>
+        {facts && <CardWorth facts={facts} />}
         <p className="row-actions">
           {bill && <button onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
           <button onClick={() => open(<AddBill accountId={a.id} />)}>Add bill</button>
+          {facts && <button onClick={() => open(<EditTerms facts={facts} name={a.name} />)}>Fee and rewards</button>}
           <button onClick={() => go('transactions', { account: a.id })}>See entries</button>
         </p>
         {past.length > 0 && <details><summary>Earlier bills ({past.length})</summary><ul className="simple">{past.map((b) => <PastBill key={b.id} bill={b} />)}</ul></details>}
@@ -237,6 +240,7 @@ export function AccountsPage() {
       {setup.accounts.length === 0 && <Empty title="No accounts yet"><p>Add each bank account and credit card you use. Only the last four digits are ever stored.</p></Empty>}
       {setup.accounts.length > 0 && !threaded && <Standing />}
       {cards.length > 0 && <section className="block"><h2>Credit cards</h2><ul className="cards">{cards.map(card)}</ul></section>}
+      <CardCompare />
       {banks.length > 0 && (
         <section className="block"><h2>Bank accounts and cash</h2>
           <div className="scroll"><table className="sheet banks"><thead><tr><th>Account</th><th className="right">Balance</th><th>Loaded</th><th /></tr></thead>

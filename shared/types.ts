@@ -28,6 +28,16 @@ export interface Bill { id: number; accountId: number; statementDate: string | n
   /** What the card's statement shows as paid towards this bill so far. */
   paid: number
 }
+/** What a card costs and gives, over the card year that today falls in. */
+export interface CardFacts {
+  accountId: number; fee: number; feeOn: string | null
+  /** Spending in a card year that skips the next fee. */
+  waiver: number | null
+  /** Percent of spending that comes back as cash or points. */
+  back: number | null
+  from: string; to: string; spent: number
+  points: { id: number; side: 'good' | 'bad'; text: string; perYear: number | null; used: number }[]
+}
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
 export interface Loan {
   id: number; name: string; direction: 'borrowed' | 'lent'; principal: number; rate: number
@@ -60,7 +70,7 @@ export interface AppRow {
   merchant: string; accountId: number; categoryId: number | null; every: 'week' | 'month' | 'year'
   usual: number; last: string; next: string; change: number; active: boolean; paidThisYear: number
 }
-export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

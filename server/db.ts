@@ -36,9 +36,18 @@ CREATE TABLE IF NOT EXISTS loans (
 CREATE TABLE IF NOT EXISTS loan_payments (
   id INTEGER PRIMARY KEY, loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
   date TEXT NOT NULL, amount INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS card_terms (
+  account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  fee INTEGER NOT NULL DEFAULT 0, fee_on TEXT, waiver INTEGER, back REAL);
+CREATE TABLE IF NOT EXISTS card_points (
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  side TEXT NOT NULL CHECK (side IN ('good','bad')), text TEXT NOT NULL, per_year INTEGER);
+CREATE TABLE IF NOT EXISTS card_uses (
+  id INTEGER PRIMARY KEY, point_id INTEGER NOT NULL REFERENCES card_points(id) ON DELETE CASCADE, date TEXT NOT NULL);
 `
 
-export const TABLES = ['loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
+/** Every table that a backup holds, with the ones that point at others first. */
+export const TABLES = ['card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
 /** Every template needs these, or card bills and transfers would be counted as spending. */
 const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved' }
@@ -69,7 +78,10 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 1
+export const VERSION = 2
+
+/** Tables that older backups do not have, with the version that brought them. */
+export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2 }
 
 /** Opens a book, creating it with a template's categories when it is new. */
 export function openLedger(path: string, template: Template = 'personal'): DatabaseSync {

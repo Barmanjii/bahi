@@ -32,7 +32,7 @@ Open <http://localhost:4321>.
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, comparison with last month, dues for the next 31 days. Calendar or April to March years. |
 | Transactions | Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
-| Cards | Bills, part payments, spending since the last bill, limit used. |
+| Cards | Bills, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Recurring charges | Detected from transactions, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |

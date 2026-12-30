@@ -81,6 +81,16 @@ export function fillDemo(db: DatabaseSync) {
   const cardId = (name: string) => Number(db.prepare('SELECT id FROM accounts WHERE name = ?').get(name)!.id)
   const bill = db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum, paid_on) VALUES (?, ?, ?, ?, ?, ?)')
   for (const b of billed) bill.run(cardId(b.card), b.statement, b.due, b.total, Math.round(b.total / 2000) * 100, null)
+  const terms = db.prepare('INSERT INTO card_terms (account_id, fee, fee_on, waiver, back) VALUES (?, ?, ?, ?, ?)')
+  const point = db.prepare('INSERT INTO card_points (account_id, side, text, per_year) VALUES (?, ?, ?, ?)')
+  terms.run(cardId(gold), 99900, addMonthsToDate(now, -8), 20000000, 1.5)
+  terms.run(cardId(fuel), 49900, addMonthsToDate(now, -10), 3000000, 4)
+  const lounge = point.run(cardId(gold), 'good', 'Airport lounge visits', 8).lastInsertRowid
+  point.run(cardId(gold), 'good', 'Movie ticket, buy one get one', 12)
+  point.run(cardId(gold), 'bad', '3.5% extra on payments in other currencies', null)
+  point.run(cardId(fuel), 'good', 'No fuel surcharge', null)
+  point.run(cardId(fuel), 'bad', 'Points only on fuel and highways', null)
+  for (const ago of [20, 75, 130]) db.prepare('INSERT INTO card_uses (point_id, date) VALUES (?, ?)').run(lounge, addDays(now, -ago))
   const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
   const start = `${addMonths(now.slice(0, 7), -14)}-05`
   loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank))
