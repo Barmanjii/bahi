@@ -1,0 +1,13 @@
+node_modules/
+dist/
+# Real money data never goes into git.
+data/
+*.db
+*.db-*
+*.csv
+*.xls
+*.xlsx
+*.pdf
+bahi-*.json
+playwright-report/
+test-results/
