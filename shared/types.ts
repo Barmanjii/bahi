@@ -48,6 +48,8 @@ export interface MonthView {
   totals: { in: number; spend: number; loan: number; invest: number; left: number }
   /** Running total of spending for each day, this month up to today and all of the month before. */
   pace: { now: number[]; before: number[] }
+  /** Money in bank and cash accounts at the end of each day, up to today. Empty when no opening balance is known. */
+  bank: { balance: number; in: number; out: number; top: string | null }[]
   dues: Due[]
 }
 export interface YearView {

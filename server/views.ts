@@ -103,6 +103,22 @@ function pace(db: DatabaseSync, m: string): number[] {
   return byDay.size ? Array.from({ length: days }, (_, i) => (sum += byDay.get(`${m}-${String(i + 1).padStart(2, '0')}`) ?? 0)) : []
 }
 
+/** What bank and cash accounts held at the end of each day. Accounts without an opening balance are left out. */
+function bank(db: DatabaseSync, m: string): MonthView['bank'] {
+  const known = "SELECT id FROM accounts WHERE kind != 'card' AND closed = 0 AND opening_balance IS NOT NULL"
+  const start = db.prepare(`SELECT count(*) AS n, sum(opening_balance) AS opening,
+    (SELECT coalesce(sum(amount), 0) FROM transactions WHERE date < ? AND account_id IN (${known})) AS moved FROM accounts WHERE id IN (${known})`).get(`${m}-01`) as Row
+  if (!Number(start.n)) return []
+  const rows = db.prepare(`SELECT date, amount, merchant FROM transactions WHERE date BETWEEN ? AND ? AND account_id IN (${known}) ORDER BY abs(amount) DESC`).all(`${m}-01`, `${m}-${daysIn(m)}`) as Row[]
+  const now = today()
+  let balance = Number(start.opening) + Number(start.moved)
+  return Array.from({ length: m === now.slice(0, 7) ? Number(now.slice(8)) : daysIn(m) }, (_, i) => {
+    const mine = rows.filter((r) => Number(String(r.date).slice(8)) === i + 1)
+    const came = mine.reduce((s, r) => s + Math.max(0, Number(r.amount)), 0), went = mine.reduce((s, r) => s - Math.min(0, Number(r.amount)), 0)
+    return { balance: (balance += came - went), in: came, out: went, top: mine.length ? String(mine[0].merchant) : null }
+  })
+}
+
 /** One month as a two sided ledger page. */
 export function month(db: DatabaseSync, m: string): MonthView {
   const from = `${m}-01`
@@ -138,6 +154,7 @@ export function month(db: DatabaseSync, m: string): MonthView {
     uncategorised: all.filter((l) => l.id === null).reduce((s, l) => s + l.n, 0),
     hiddenCardSpend: Number(card.n) ? 0 : all.filter((l) => l.kind === 'moved' && /card/i.test(l.name)).reduce((s, l) => s + l.out, 0),
     pace: { now: pace(db, m), before: pace(db, addMonths(m, -1)) },
+    bank: bank(db, m),
     dues: dues(db),
   }
 }

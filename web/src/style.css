@@ -84,7 +84,7 @@ button:disabled { opacity: .45; cursor: default; }
 .skip:focus { left: 8px; top: 8px; }
 
 /* The open page, with the edges of the pages under it showing on the right and below */
-main { --side: clamp(20px, 3.4vw, 48px); margin: 14px 18px 18px 0; padding: 32px max(var(--side), calc(100% - 1290px)) 72px var(--side); min-width: 0; background: var(--lines), var(--desk); border-radius: 3px 8px 8px 3px;
+main { --wide: 1480px; --side: clamp(20px, 3.4vw, 48px); margin: 14px 18px 18px 0; padding: 32px max(var(--side), (100% - var(--wide)) / 2) 72px; min-width: 0; background: var(--lines), var(--desk); border-radius: 3px 8px 8px 3px;
   box-shadow: inset 22px 0 22px -22px rgb(60 30 10 / .5), 3px 3px 0 -1px var(--page), 4px 4px 0 -1px rgb(80 50 20 / .5), 6px 6px 0 -1px var(--page), 7px 7px 0 -1px rgb(80 50 20 / .5), 0 10px 30px rgb(0 0 0 / .4); }
 .alone { grid-column: 1 / -1; }
 .demo { margin: -12px 0 24px; padding: 6px 14px; border-radius: 6px; background: color-mix(in srgb, var(--thread) 26%, var(--page)); font-size: 15px; width: fit-content; }
@@ -404,6 +404,46 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   & .slip { border-radius: 10px; }
   & .slip-ink { animation: none; }
 }
+/* The living thread: the page is lit cloth, and the month is one gold thread sewn across it */
+[data-style="thread"] {
+  --lit: radial-gradient(120% 90% at 62% -10%, color-mix(in oklch, var(--cover) 74%, #ff9d6b) 0, transparent 62%), linear-gradient(160deg, var(--cover), color-mix(in srgb, var(--cover) 62%, #000));
+  & body { background: var(--cloth), var(--lit) fixed, var(--cover); }
+  & main:has(.weave) { --wide: 1700px; margin: 0; padding-top: 30px; background: none; box-shadow: none; border-radius: 0; }
+  & main:has(.weave) .demo { background: rgb(0 0 0 / .24); color: var(--on-cover); }
+}
+.weave { color: var(--on-cover); margin-bottom: 26px; }
+.weave header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 32px; }
+.weave-title { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.weave h1 { font-size: 26px; } .weave h1 span { color: var(--on-cover-2); }
+.weave .stepper button { color: inherit; background: rgb(0 0 0 / .2); border-color: rgb(255 255 255 / .22); } .weave .stepper button:hover:not(:disabled) { background: rgb(0 0 0 / .36); }
+.left span { display: block; color: var(--on-cover-2); }
+.left strong { display: block; width: fit-content; padding: 4px 12px 0 0; font: 700 clamp(60px, 8.4vw, 124px)/1.08 var(--hand); }
+.foil { background: linear-gradient(100deg, #f3c04a 0, #fff0bf 28%, #f0b429 46%, #ffe7a3 70%, #e2a21c 100%) 0 0 / 200% 100%; background-clip: text; color: transparent; filter: drop-shadow(0 2px 1px rgb(0 0 0 / .35)); }
+.weave dl { display: flex; gap: 36px; padding-bottom: 18px; }
+.weave dt { color: var(--on-cover-2); } .weave dd { font-size: 26px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
+.thread { position: relative; margin-top: 10px; }
+.thread svg { display: block; width: 100%; overflow: visible; }
+.thread-none { padding: 24px 0; color: var(--on-cover-2); }
+.readout { min-height: 26px; color: var(--on-cover-2); } .readout b { color: var(--thread); font-weight: 650; margin-right: 6px; } .readout i { font: 400 18px/1.3 var(--hand); color: #fff; margin-left: 12px; }
+.thread > svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.thread > svg .gold { stroke: var(--thread); stroke-width: 4; stroke-dasharray: 15 7; }
+.thread > svg .shade { stroke: rgb(0 0 0 / .4); stroke-width: 5; transform: translate(1px, 4px); stroke-dasharray: 15 7; }
+.thread > svg path.ahead { stroke: rgb(255 236 190 / .7); stroke-width: 2; stroke-dasharray: 1 7; }
+.stitch { stroke: rgb(255 255 255 / .55); stroke-width: 4; stroke-linecap: round; } .stitch.ahead { stroke: rgb(255 236 190 / .6); }
+.knot { fill: var(--cover); stroke: #ffecbe; stroke-width: 2; }
+.mark line { stroke: rgb(255 255 255 / .5); } .mark circle { fill: #fff; stroke: var(--cover); stroke-width: 2; }
+.thread text { fill: var(--on-cover-2); font-size: 14px; } .thread .today { fill: var(--thread); font-weight: 650; } .thread .after { fill: #fff; font-size: 15px; font-weight: 600; }
+.needle { position: absolute; left: 0; top: 26px; pointer-events: none; } .needle .pen { position: absolute; left: 0; bottom: 0; width: 84px; height: 84px; }
+.needle.flip .pen { transform: scaleX(-1); transform-origin: 0 100%; }
+.needle .pen-body { fill: #22242b; } .needle .pen-shine { stroke: #7b8090; }
+.thread input { position: absolute; inset: 26px 0 0; width: 100%; height: calc(100% - 26px); margin: 0; opacity: 0; cursor: crosshair; touch-action: pan-y; }
+.thread:has(input:focus-visible) { outline: 2px solid var(--thread); outline-offset: 6px; border-radius: 4px; }
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 22px; align-items: start; perspective: 2400px; }
+.spread .sides { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); }
+.spread .ledger, .spread .dues { background: var(--lines), var(--page); border-radius: 4px 10px 10px 4px; box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 3px 4px 0 -1px var(--desk), 4px 5px 0 -1px rgb(60 30 10 / .5), 0 26px 50px -18px rgb(0 0 0 / .65); }
+.spread .dues { padding: 24px 24px 12px; }
+.leaf { position: absolute; inset: 0; z-index: 3; background: linear-gradient(90deg, rgb(60 30 10 / .28), transparent 18%), var(--page); border-radius: inherit; backface-visibility: hidden; transform-origin: 0 50%; box-shadow: 0 20px 50px rgb(0 0 0 / .4); }
+
 /* Printed lettering reads larger than handwriting at the same size */
 [data-letters="print"] {
   & :is(.ledger .line-name, .dues .what, .who .bare, .app-name, .banks strong) { font-size: 16px; line-height: 1.5; font-weight: 500; }
@@ -412,6 +452,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 }
 
 @media (max-width: 1120px) {
+  .spread { grid-template-columns: minmax(0, 1fr); } .spread .dues { grid-row: 1; }
   .month-grid { grid-template-columns: minmax(0, 1fr); }
   .dues { grid-row: 2; }
 }
@@ -432,7 +473,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   main { margin: 0; padding: 24px 16px 112px; border-radius: 0; box-shadow: none; }
   .toast { bottom: 84px; width: max-content; max-width: calc(100vw - 32px); }
   h1 { font-size: 32px; }
-  .sides { grid-template-columns: 1fr; }
+  .sides, .spread .sides { grid-template-columns: 1fr; }
   .side { padding: 20px 18px 0; }
   .side + .side { border-left: 0; border-top: 1px solid var(--crease); box-shadow: none; }
   .balance { padding: 14px 18px; } .balance strong { font-size: 34px; }
@@ -449,10 +490,17 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .chart { padding: 14px 10px; }
   .filters select { flex: 1 1 45%; max-width: none; }
 }
+@media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
+@media (max-width: 360px) { .brand .mini { display: none; } .spine { gap: 4px; padding-inline: 10px; } .spine-actions { gap: 4px; } .spine-actions button { padding: 3px 7px; font-size: 14px; } .weave h1 { font-size: 22px; } }
+@media (max-width: 600px) {
+  .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; } .needle .pen { width: 60px; height: 60px; } .readout { min-height: 72px; } .needle { top: 72px; } .thread input { top: 72px; }
+}
 @media (max-width: 460px) { .fields { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
   button, .button, .spine a { transition: background-color .12s; }
   .bar i { transition: width .25s cubic-bezier(.2, .8, .2, 1); }
+  .leaf.on { animation: turn .75s cubic-bezier(.5, 0, .3, 1) both; } .leaf.back { animation: turn .75s cubic-bezier(.5, 0, .3, 1) reverse both; }
+  .weave .foil { animation: ink 1.3s .2s cubic-bezier(.35, .1, .5, 1) both, gleam 2.2s 1.2s ease-out both; }
   .cover-board { animation: open-book .8s .45s cubic-bezier(.6, 0, .3, 1) both; }
   .slip { animation: slip-in .2s ease-out; }
   .slip-ink { animation: ink .9s .15s cubic-bezier(.35, .1, .5, 1) both; }
@@ -460,6 +508,8 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .slip-pen .pen { animation: scribble .15s .15s 6 linear; }
 }
 @keyframes open-book { to { transform: rotateY(-100deg); } }
+@keyframes turn { to { transform: rotateY(-120deg); } }
+@keyframes gleam { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes slip-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes ink { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
 @keyframes along { 0% { opacity: 1; transform: translateX(0); } 92% { opacity: 1; } 100% { opacity: 0; transform: translateX(100%); } }

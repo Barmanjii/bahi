@@ -10,7 +10,7 @@ function ceiling(n: number) {
 }
 
 /** The width a chart really has, so its text keeps the same size on every screen. */
-function useWidth(start: number) {
+export function useWidth(start: number) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, set] = useState(start)
   useEffect(() => {
