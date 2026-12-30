@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
-import type { Account, AppRow, Bill, Due, ImportedFile, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import type { Account, AppRow, Bill, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, CardWorth, EditTerms } from './cards.tsx'
-import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText, useAct } from './dialogs.tsx'
-import { api, day, download, go, monthName, monthShort, rupees, useData } from './lib.ts'
+import { AddBill, AddPayment, EditAccount, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, LoansThread, MonthThread, YearThread } from './thread.tsx'
-import { CategoryOptions, Empty, KINDS, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
+import { CategoryOptions, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 /** Back and forward through months, also with the arrow keys. */
 function Stepper({ label, back, next }: { label: string; back: (() => void) | null; next: (() => void) | null }) {
@@ -461,45 +460,6 @@ export function YearPage({ route }: { route: Route }) {
           <p className="hint">In each row, a stronger colour is a costlier month for that item.</p>
         </section>
       </>}
-    </>
-  )
-}
-
-function Loaded({ file }: { file: ImportedFile }) {
-  const { setup } = useLedger()
-  const act = useAct()
-  const [sure, setSure] = useState(false)
-  const entries = `${file.count.toLocaleString('en-IN')} ${file.count === 1 ? 'entry' : 'entries'}`
-  return (
-    <li><b>{file.name}</b><span>{entries}, added {day(file.addedOn, setup.today)}</span>
-      {sure ? <button className="small danger" onClick={() => act(() => api(`imports/${file.id}`, 'DELETE'), 'Statement removed')}>Yes, remove its {entries}</button>
-        : <button className="link" onClick={() => setSure(true)}>Remove</button>}</li>
-  )
-}
-
-export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t: string) => void }) {
-  const { setup, open, book, books, say } = useLedger()
-  return (
-    <>
-      <PageHead title="Settings" />
-      <section className="block paper"><header className="block-head"><h2>Categories and monthly limits</h2><button onClick={() => open(<EditCategory />)}>Add category</button></header>
-        <div className="cat-groups">{Object.entries(KINDS).map(([kind, label]) => (
-          <div key={kind}><h3>{label}</h3><ul className="simple">{setup.categories.filter((c) => c.kind === kind).map((c) => <li key={c.id}><button className="link" onClick={() => open(<EditCategory category={c} />)}>{c.name}</button>{c.monthlyLimit && <span>{rupees(c.monthlyLimit)} a month</span>}</li>)}</ul></div>
-        ))}</div>
-      </section>
-      <section className="block paper"><header className="block-head"><h2>How {book.name} looks</h2><button onClick={() => open(<RenameBook />)}>Rename book</button></header>
-        <LookChooser />
-        <h3 className="gap">Light or dark, for every book</h3>
-        <div className="switch" role="group" aria-label="Theme">{[['', 'Match computer'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} aria-pressed={theme === v} onClick={() => setTheme(v)}>{l}</button>)}</div>
-      </section>
-      <section className="block paper"><h2>Statements loaded</h2>
-        {setup.imports.length === 0 ? <p className="hint">Each statement you add is listed here, so a wrong one can be taken out again.</p>
-          : <ul className="simple files">{setup.imports.map((i) => <Loaded key={i.id} file={i} />)}</ul>}
-      </section>
-      <section className="block paper"><h2>Your data</h2>
-        <p>Each book is one file on this computer. The file itself is not locked with a password, so keep disk encryption on. An export is not locked either.</p>
-        <p className="row-actions"><button onClick={() => attempt(download, say)}>Export everything</button><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button>{books.length > 1 && <button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button>}</p>
-      </section>
     </>
   )
 }
