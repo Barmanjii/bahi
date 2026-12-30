@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CHOICES, DESIGNS, TEMPLATES, drawn } from '../../shared/look.ts'
+import { CHOICES, DESIGNS, PLAIN_LOOK, TEMPLATES, drawn } from '../../shared/look.ts'
 import type { Book, Look } from '../../shared/look.ts'
 import { Pen } from './book.tsx'
 import { attempt } from './dialogs.tsx'
@@ -40,7 +40,7 @@ export function BookShelf() {
 
 export function NewBook() {
   const { turnTo } = useLedger()
-  const [look, setLook] = useState(DESIGNS[0].look)
+  const [look, setLook] = useState(PLAIN_LOOK)
   return (
     <Dialog title="New book">
       <p className="hint">Each book has its own accounts, entries and loans. Nothing is shared between books.</p>

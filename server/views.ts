@@ -8,6 +8,12 @@ type Row = Record<string, unknown>
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 const text = (v: unknown) => (v === null || v === undefined ? null : String(v))
 
+/** How an entry counts. One that is not sorted yet counts by its direction. */
+const COUNTS_AS = "coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END)"
+
+/** Days of a month to show, stopping at today in a month that is not over. */
+const daysSoFar = (m: string) => (m === today().slice(0, 7) ? Number(today().slice(8)) : daysIn(m))
+
 /** Every account with what can honestly be said about its balance. */
 export function accounts(db: DatabaseSync): Account[] {
   return (db.prepare(`
@@ -84,7 +90,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
 /** Totals by category for a range of dates. */
 function lines(db: DatabaseSync, from: string, to: string) {
   return (db.prepare(`
-    SELECT t.category_id AS id, coalesce(c.name, 'Not sorted yet') AS name, coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END) AS kind,
+    SELECT t.category_id AS id, coalesce(c.name, 'Not sorted yet') AS name, ${COUNTS_AS} AS kind,
       c.monthly_limit AS cap, sum(t.amount) AS total, count(*) AS n,
       sum(max(t.amount, 0)) AS came, sum(min(t.amount, 0)) AS went
     FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
@@ -95,12 +101,10 @@ function lines(db: DatabaseSync, from: string, to: string) {
 /** Running total of spending by day, stopping at today in a month that is not over. */
 function pace(db: DatabaseSync, m: string): number[] {
   const byDay = new Map((db.prepare(`SELECT t.date, -sum(t.amount) AS n FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.date BETWEEN ? AND ? AND coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END) = 'spend' GROUP BY t.date`)
+    WHERE t.date BETWEEN ? AND ? AND ${COUNTS_AS} = 'spend' GROUP BY t.date`)
     .all(`${m}-01`, `${m}-${daysIn(m)}`) as Row[]).map((r) => [String(r.date), Number(r.n)]))
-  const now = today()
-  const days = m === now.slice(0, 7) ? Number(now.slice(8)) : daysIn(m)
   let sum = 0
-  return byDay.size ? Array.from({ length: days }, (_, i) => (sum += byDay.get(`${m}-${String(i + 1).padStart(2, '0')}`) ?? 0)) : []
+  return byDay.size ? Array.from({ length: daysSoFar(m) }, (_, i) => (sum += byDay.get(`${m}-${String(i + 1).padStart(2, '0')}`) ?? 0)) : []
 }
 
 /** What bank and cash accounts held at the end of each day. Accounts without an opening balance are left out. */
@@ -110,9 +114,8 @@ function bank(db: DatabaseSync, m: string): MonthView['bank'] {
     (SELECT coalesce(sum(amount), 0) FROM transactions WHERE date < ? AND account_id IN (${known})) AS moved FROM accounts WHERE id IN (${known})`).get(`${m}-01`) as Row
   if (!Number(start.n)) return []
   const rows = db.prepare(`SELECT date, amount, merchant FROM transactions WHERE date BETWEEN ? AND ? AND account_id IN (${known}) ORDER BY abs(amount) DESC`).all(`${m}-01`, `${m}-${daysIn(m)}`) as Row[]
-  const now = today()
   let balance = Number(start.opening) + Number(start.moved)
-  return Array.from({ length: m === now.slice(0, 7) ? Number(now.slice(8)) : daysIn(m) }, (_, i) => {
+  return Array.from({ length: daysSoFar(m) }, (_, i) => {
     const mine = rows.filter((r) => Number(String(r.date).slice(8)) === i + 1)
     const came = mine.reduce((s, r) => s + Math.max(0, Number(r.amount)), 0), went = mine.reduce((s, r) => s - Math.min(0, Number(r.amount)), 0)
     return { balance: (balance += came - went), in: came, out: went, top: mine.length ? String(mine[0].merchant) : null }
@@ -214,7 +217,9 @@ export function apps(db: DatabaseSync): AppRow[] {
   const groups = new Map<string, Row[]>()
   for (const r of rows) {
     const key = `${r.account_id}|${r.merchant}`
-    groups.set(key, [...(groups.get(key) ?? []), r])
+    const group = groups.get(key)
+    if (group) group.push(r)
+    else groups.set(key, [r])
   }
   const out: AppRow[] = []
   for (const g of groups.values()) {
@@ -229,7 +234,7 @@ export function apps(db: DatabaseSync): AppRow[] {
   return out.sort((a, b) => Number(b.active) - Number(a.active) || b.paidThisYear - a.paidThisYear)
 }
 
-export interface Filter { month?: string; account?: number; category?: number | 'none'; q?: string; offset?: number; limit?: number }
+export interface Filter { month?: string; account?: number; category?: number | 'none'; q?: string; offset?: number }
 
 /** Searches transactions, with totals for everything that matches. */
 export function transactions(db: DatabaseSync, f: Filter) {
@@ -248,7 +253,7 @@ export function transactions(db: DatabaseSync, f: Filter) {
   }
   const sql = where.join(' AND ')
   const total = db.prepare(`SELECT count(*) AS n, coalesce(sum(max(amount, 0)), 0) AS came, coalesce(-sum(min(amount, 0)), 0) AS went FROM transactions WHERE ${sql}`).get(...values) as Row
-  const rows = db.prepare(`SELECT * FROM transactions WHERE ${sql} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`).all(...values, f.limit ?? 100, f.offset ?? 0) as Row[]
+  const rows = db.prepare(`SELECT * FROM transactions WHERE ${sql} ORDER BY date DESC, id DESC LIMIT 100 OFFSET ?`).all(...values, f.offset ?? 0) as Row[]
   return {
     count: Number(total.n), in: Number(total.came), out: Number(total.went),
     rows: rows.map((r): Transaction => ({

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, daysIn } from '../../shared/dates.ts'
-import { loanStatus } from '../../shared/loan.ts'
+import { leftOn, schedule } from '../../shared/loan.ts'
 import type { Loan, MonthView, YearView } from '../../shared/types.ts'
 import { Pen } from './book.tsx'
 import { useWidth } from './charts.tsx'
@@ -123,14 +123,14 @@ export function YearThread({ view }: { view: YearView }) {
 export function LoansThread({ loans }: { loans: Loan[] }) {
   const { setup } = useLedger()
   const points = useMemo(() => {
-    const rows = loans.flatMap((l) => (l.emi ? [{ ...l, emi: l.emi }] : [])).map((l) => ({ l, end: loanStatus(l, l.payments, setup.today) })).filter((r) => !r.end.neverEnds && r.end.endsOn)
+    const rows = loans.flatMap((l) => (l.emi ? [{ ...l, emi: l.emi }] : [])).map((l) => ({ l, plan: schedule(l, l.payments) })).filter((r) => r.plan.length)
     if (!rows.length || rows.length < loans.length) return []
     const now = setup.today.slice(0, 7)
-    const from = rows.map((r) => addMonths(r.l.firstDue.slice(0, 7), -1)).sort()[0], to = rows.map((r) => r.end.endsOn!.slice(0, 7)).sort().at(-1)!
+    const from = rows.map((r) => addMonths(r.l.firstDue.slice(0, 7), -1)).sort()[0], to = rows.map((r) => r.plan.at(-1)!.date.slice(0, 7)).sort().at(-1)!
     const all: Point[] = []
     for (let m = from < now ? from : now; m <= to || m <= now; m = addMonths(m, 1)) {
       const date = m === now ? setup.today : `${m}-${daysIn(m)}`
-      const value = rows.reduce((s, { l }) => s + (addMonths(l.firstDue.slice(0, 7), -1) > m ? 0 : Math.max(0, loanStatus(l, l.payments.filter((p) => p.date <= date), date).outstanding)), 0)
+      const value = rows.reduce((s, { l, plan }) => s + (addMonths(l.firstDue.slice(0, 7), -1) > m ? 0 : leftOn(l, l.payments, plan, date)), 0)
       all.push({ label: `${monthShort(m)} ${m.slice(0, 4)}`, value, stitch: 0, ahead: m > now, say: `${rupees(value)} ${m > now ? 'will be left' : 'owed'}` })
     }
     return all

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
-import { emiFor, loanStatus, payExtra, schedule } from '../shared/loan.ts'
+import { emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
 import { readAmount, readDate, readStatement } from '../server/importer.ts'
@@ -39,6 +39,14 @@ test('a rounded EMI never adds a month for a few leftover paise', () => {
 test('an EMI below the interest is reported, not looped', () => {
   const s = loanStatus({ principal: 10000000, rate: 24, emi: 100000, firstDue: '2026-01-05' }, [], '2026-06-05')
   assert.equal(s.neverEnds, true)
+})
+
+test('what is left on any date matches the status worked out for that date', () => {
+  const loan = { principal: 50000000, rate: 9.5, emi: 1050000, firstDue: '2025-01-31' }
+  const extras = [{ date: '2025-06-10', amount: 2000000 }, { date: '2026-02-28', amount: 500000 }]
+  const rows = schedule(loan, extras)
+  for (const on of ['2024-12-31', '2025-01-31', '2025-06-10', '2025-06-30', '2026-03-01', '2027-08-15', '2040-01-01'])
+    assert.equal(leftOn(loan, extras, rows, on), loanStatus(loan, extras.filter((e) => e.date <= on), on).outstanding, on)
 })
 
 test('paying extra saves months and interest', () => {
