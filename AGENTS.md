@@ -11,7 +11,7 @@ npm run test:browser   # one file: npx playwright test e2e/books.spec.ts
 npm run demo           # http://localhost:4321 with sample data
 ```
 
-`test:browser` and `demo` build the front end first. A direct `npx playwright test` does not, so run `npm run build` before it.
+`test:browser` and `demo` build the front end first. A direct `npx playwright test` does not, so run `npm run build && npm run build:browser` before it.
 
 ## Rules
 
@@ -35,4 +35,5 @@ npm run demo           # http://localhost:4321 with sample data
 
 - `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
 - `server/views.ts` computes the month, year and recurring views. Calculations shared with the front end are in `shared/`.
+- `web/src/browser/` is the demo without a server. `node.ts` stands in for the Node modules that `server/` imports, so add there anything new you import from Node.
 - `web/src/lib.ts`: `api()` calls the open book, `request()` calls the server directly.

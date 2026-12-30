@@ -4,7 +4,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import { buildServer } from './books.ts'
-import { demoShelf } from './demo.ts'
+import { fillDemoShelf } from './demo.ts'
 import { Shelf } from './shelf.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -12,7 +12,7 @@ const demo = process.argv.includes('--demo')
 const port = Number(process.env.PORT) || 4321
 const folder = resolve(process.env.BAHI_DATA || join(root, 'data'))
 
-const shelf = demo ? demoShelf() : new Shelf(folder)
+const shelf = demo ? fillDemoShelf(new Shelf(null)) : new Shelf(folder)
 if (!shelf.list().length) shelf.create('My bahi', 'personal', PLAIN_LOOK)
 
 const app = buildServer(shelf)

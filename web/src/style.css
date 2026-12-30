@@ -48,9 +48,9 @@ small { font-size: 14px; color: var(--ink-2); }
 :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
 main:focus { outline: none; }
 
-button, .button, input, select { font: inherit; color: inherit; }
-button, .button { display: inline-block; min-height: 36px; padding: 5px 14px; border: 1px solid var(--crease); border-radius: 6px; background: var(--page); cursor: pointer; text-decoration: none; font-weight: 500; }
-button:hover, .button:hover { background: var(--press); }
+button, input, select { font: inherit; color: inherit; }
+button { display: inline-block; min-height: 36px; padding: 5px 14px; border: 1px solid var(--crease); border-radius: 6px; background: var(--page); cursor: pointer; text-decoration: none; font-weight: 500; }
+button:hover { background: var(--press); }
 button:disabled { opacity: .45; cursor: default; }
 .primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, #000); }
@@ -519,7 +519,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 }
 @media (max-width: 460px) { .fields { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
-  button, .button, .spine a { transition: background-color .12s; }
+  button, .spine a { transition: background-color .12s; }
   .bar i { transition: width .25s cubic-bezier(.2, .8, .2, 1); }
   .leaf.on { animation: turn .75s cubic-bezier(.5, 0, .3, 1) both; } .leaf.back { animation: turn .75s cubic-bezier(.5, 0, .3, 1) reverse both; }
   .weave .foil { animation: ink 1.3s .2s cubic-bezier(.35, .1, .5, 1) both, gleam 2.2s 1.2s ease-out both; }

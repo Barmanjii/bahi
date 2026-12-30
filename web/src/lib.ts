@@ -42,17 +42,27 @@ let openBook = localStorage.getItem('book') ?? ''
 export const currentBook = () => openBook
 export const setCurrentBook = (id: string) => { openBook = id; localStorage.setItem('book', id) }
 
-/** The address of something in the open book. */
-export const inBook = (path: string) => `/api/book/${openBook}/${path}`
-
 /** Asks for something in the open book. */
 export const api = <T,>(path: string, method = 'GET', body?: unknown) => request<T>(`book/${openBook}/${path}`, method, body)
+
+/** The server that runs inside the page, in the demo that keeps its books in this browser. Null in the app itself. */
+export const inside = import.meta.env.MODE === 'browser' ? () => import('./browser/server.ts') : null
+const send = async (url: string, init: RequestInit) => (inside ? (await inside()).send(url, init) : fetch(url, init))
+
+/** Saves a copy of the open book as a file. */
+export async function download() {
+  const link = document.createElement('a'), backup = await api<{ exportedOn: string }>('export')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }))
+  link.download = `bahi-${openBook}-${backup.exportedOn}.json`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
 
 /** Talks to the server on this computer, turning its errors into readable ones. */
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+    response = await send(`/api/${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch {
     throw new Error('The app is not running. Start it again in the terminal, then reload.')
   }
