@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Setup } from '../../shared/types.ts'
+import { WritingPen } from './book.tsx'
+import type { Writing } from './book.tsx'
 import { rupees, toPaise } from './lib.ts'
 
-export interface Ledger { setup: Setup; version: number; changed: () => void; say: (text: string) => void; open: (dialog: ReactNode) => void; close: () => void }
+export interface Ledger { setup: Setup; version: number; changed: () => void; say: (text: string, writing?: Writing) => void; open: (dialog: ReactNode) => void; close: () => void }
 export const LedgerContext = createContext<Ledger>(null!)
 export const useLedger = () => useContext(LedgerContext)
 
@@ -18,20 +20,22 @@ export const Problem = ({ text }: { text: string }) => <p className="problem" ro
 export function Dialog({ title, children }: { title: string; children: ReactNode }) {
   const { close } = useLedger()
   const ref = useRef<HTMLDialogElement>(null)
+  const page = useRef<HTMLDivElement>(null)
   const id = useId()
   useEffect(() => { ref.current?.showModal() }, [])
   return (
     <dialog ref={ref} aria-labelledby={id} onClose={close} onMouseDown={(e) => { if (e.target === ref.current) ref.current?.close() }}>
-      <div className="dialog-body">
+      <div className="dialog-body" ref={page}>
         <header><h2 id={id}>{title}</h2><button className="quiet" type="button" onClick={() => ref.current?.close()}>Close</button></header>
         {children}
+        <WritingPen inside={page} />
       </div>
     </dialog>
   )
 }
 
 /** A form that shows the server's reason when saving fails and never saves twice. */
-export function Form({ save, action, done, children, extra }: { save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode }) {
+export function Form({ save, action, done, children, extra, writes }: { save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode; writes?: (f: FormData) => Writing }) {
   const { changed, say, close } = useLedger()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -39,7 +43,8 @@ export function Form({ save, action, done, children, extra }: { save: (f: FormDa
     e.preventDefault()
     setBusy(true)
     setError('')
-    try { await save(new FormData(e.currentTarget)); changed(); say(done); close() }
+    const filled = new FormData(e.currentTarget)
+    try { await save(filled); changed(); say(done, writes?.(filled)); close() }
     catch (reason) { setError((reason as Error).message); setBusy(false) }
   }
   return (
