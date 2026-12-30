@@ -115,9 +115,8 @@ function fillShop(db: DatabaseSync) {
   saveRows(db, rows, null, 'Demo entries')
 }
 
-/** The demo's two books, kept in memory only. */
-export function demoShelf(): Shelf {
-  const shelf = new Shelf(null)
+/** Puts the demo's two books on an empty shelf. */
+export function fillDemoShelf(shelf: Shelf): Shelf {
   fillDemo(shelf.get(shelf.create('Home', 'personal', DESIGNS[0].look).id)!.db)
   fillShop(shelf.get(shelf.create('Lunch box business', 'business', DESIGNS.find((d) => d.name === 'Office ledger')!.look).id)!.db)
   return shelf

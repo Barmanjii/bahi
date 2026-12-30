@@ -5,8 +5,8 @@ import { loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Account, AppRow, Bill, Due, ImportedFile, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
-import { api, day, go, inBook, monthName, monthShort, rupees, useData } from './lib.ts'
+import { AddBill, AddPayment, DeleteEverything, EditAccount, EditCategory, EditEntry, EditLoan, ImportStatement, RestoreBackup, attempt, limitText, useAct } from './dialogs.tsx'
+import { api, day, download, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, LoansThread, MonthThread, YearThread } from './thread.tsx'
 import { CategoryOptions, Empty, KINDS, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
@@ -473,7 +473,7 @@ function Loaded({ file }: { file: ImportedFile }) {
 }
 
 export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t: string) => void }) {
-  const { setup, open, book, books } = useLedger()
+  const { setup, open, book, books, say } = useLedger()
   return (
     <>
       <PageHead title="Settings" />
@@ -493,7 +493,7 @@ export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t:
       </section>
       <section className="block paper"><h2>Your data</h2>
         <p>Each book is one file on this computer. The file itself is not locked with a password, so keep disk encryption on. An export is not locked either.</p>
-        <p className="row-actions"><a className="button" href={inBook('export')} download>Export everything</a><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button>{books.length > 1 && <button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button>}</p>
+        <p className="row-actions"><button onClick={() => attempt(download, say)}>Export everything</button><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button>{books.length > 1 && <button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button>}</p>
       </section>
     </>
   )

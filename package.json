@@ -11,13 +11,14 @@
     "dev": "vite",
     "dev:server": "node --disable-warning=ExperimentalWarning --watch server/index.ts --demo",
     "build": "vite build",
+    "build:browser": "vite build --mode browser",
     "prestart": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
     "predemo": "vite build",
     "demo": "node --disable-warning=ExperimentalWarning server/index.ts --demo",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "pretest:browser": "vite build",
+    "pretest:browser": "vite build && vite build --mode browser",
     "test:browser": "playwright test"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "@fontsource-variable/anek-latin": "^6.0.1",
     "@fontsource/kalam": "^6.0.0",
     "@playwright/test": "^1.66.1",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

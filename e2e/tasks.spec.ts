@@ -101,7 +101,7 @@ test('a bad form says what is wrong and keeps what was typed', async ({ page }) 
 test('export, delete everything, then restore', async ({ page }) => {
   await open(page, 'settings')
   const download = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Export everything' }).click()
+  await page.getByRole('button', { name: 'Export everything' }).click()
   const backup = await readFile(await (await download).path())
   await page.getByRole('button', { name: 'Delete everything' }).click()
   await dialog(page).getByLabel('Type delete to confirm').fill('delete')

@@ -41,6 +41,12 @@ Open <http://localhost:4321>.
 
 ![Appearance settings](docs/looks.png)
 
+## Browser demo
+
+`npm run build:browser` builds a demo into `dist-browser/` that any static host can serve. The server code runs inside the page on [SQLite Wasm](https://github.com/sqlite/sqlite-wasm), starts with sample data, and keeps changes in that browser. `.github/workflows/demo.yml` publishes it when GitHub Pages is on, with **GitHub Actions** as the source.
+
+Use it to try the app. For real accounts, run Bahi on your own computer.
+
 ## Configuration
 
 | Variable | Default | Purpose |

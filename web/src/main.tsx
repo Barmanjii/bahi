@@ -14,7 +14,7 @@ import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
-import { currentBook, request, setCurrentBook, useData, useRoute } from './lib.ts'
+import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
 import { AccountsPage, AppsPage, LoansPage, MonthPage, SettingsPage, TransactionsPage, YearPage } from './pages.tsx'
 import { LedgerContext, Problem } from './ui.tsx'
 
@@ -63,6 +63,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
         </div>
       </nav>
       <main id="main" tabIndex={-1}>
+        {inside && <p className="demo">This is a demo with made up data. What you change is kept in this browser only. <button className="link" onClick={async () => (await inside!()).startAgain()}>Start again</button></p>}
         {ledger.setup.demo && <p className="demo">You are looking at made up demo data. Changes are lost when the app stops.</p>}
         {page}
       </main>
