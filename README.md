@@ -35,6 +35,7 @@ Open <http://localhost:4321>.
 | Cards | Bills, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Recurring charges | Detected from transactions, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |
+| Insurance | Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
 | Appearance | Cover colour, paper, ink, pen and lettering per book, gold thread, paper book and digital styles, light and dark themes. |
 | Backup | JSON export and restore per book. |

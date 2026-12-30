@@ -15,6 +15,7 @@ import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
+import { InsurancePage } from './policies.tsx'
 import { AccountsPage, AppsPage, LoansPage, MonthPage, SettingsPage, TransactionsPage, YearPage } from './pages.tsx'
 import { LedgerContext, Problem } from './ui.tsx'
 
@@ -24,8 +25,9 @@ const NAV = [
   ['year', 'Year', 'Year', 'M4 20h16M7 20v-8M12 20V5M17 20v-5'],
   ['transactions', 'Transactions', 'Entries', 'M4 7h16M4 12h16M4 17h10'],
   ['accounts', 'Cards and accounts', 'Cards', 'M3 6h18v12H3zM3 10h18M6.5 14.5h4'],
-  ['repeating', 'Repeating charges', 'Repeating', 'M19 8A8 8 0 0 0 5 8.5M5 4v4.5h4.500M5 16a8 8 0 0 0 14-.5M19 20v-4.500h-4.500'],
+  ['repeating', 'Repeating charges', 'Repeat', 'M19 8A8 8 0 0 0 5 8.5M5 4v4.5h4.500M5 16a8 8 0 0 0 14-.5M19 20v-4.500h-4.500'],
   ['loans', 'Loans', 'Loans', 'M4 20h16M5 9.500h14L12 4zM7 10v7M12 10v7M17 10v7'],
+  ['insurance', 'Insurance', 'Policy', 'M12 3 5 5.5V11c0 4.500 3 8 7 10 4-2 7-5.500 7-10V5.500zM9 11.500l2.200 2.200L15.500 9.500'],
 ]
 
 interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void> }
@@ -48,7 +50,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
-    repeating: <AppsPage />, loans: <LoansPage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
+    repeating: <AppsPage />, loans: <LoansPage />, insurance: <InsurancePage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
     <LedgerContext value={ledger}>

@@ -81,9 +81,10 @@ function DueList({ dues }: { dues: Due[] }) {
         {rows.map((d) => (
           <li key={`${d.kind}${d.id}${d.name}${d.accountId}`} className={d.date < setup.today ? 'late' : ''}>
             <span className="when">{when(d)}</span>
-            <span className="what">{d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
+            <span className="what">{d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'policy' ? (d.date < setup.today ? 'Insurance, the cover may have stopped' : 'Insurance') : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
             <span className="how-much"><Money paise={d.amount} />
               {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
+              {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}>Mark paid</button>}
             </span>
           </li>
         ))}
