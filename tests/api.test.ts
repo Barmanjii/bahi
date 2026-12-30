@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import type { MonthView } from '../shared/types.ts'
-import { today } from '../shared/dates.ts'
+import { addDays, today } from '../shared/dates.ts'
 import { buildApp } from '../server/app.ts'
 import { openLedger } from '../server/db.ts'
 import { fillDemo } from '../server/demo.ts'
@@ -174,4 +177,41 @@ test('the bank line follows known accounts only, and ends on their real balance'
   const { bank } = (await call('GET', '/api/month/2026-11')).json
   assert.equal(bank.length, 30)
   assert.deepEqual([bank[0].balance, bank[1], bank[29].balance], [90000, { balance: 138000, in: 50000, out: 2000, top: 'Pay' }, 138000])
+})
+
+test('card fee, rewards and yearly limits follow the card year', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Card', kind: 'card' })
+  await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
+  const now = today(), spend = (date: string, amount: number) => call('POST', '/api/transactions', { accountId: 1, date, amount, description: 'Shop' })
+  await spend(addDays(now, -20), -500000)
+  await spend(addDays(now, -5), -100000)
+  assert.equal((await call('PUT', '/api/accounts/2/terms', { fee: 100 })).status, 404)
+  assert.equal((await call('PUT', '/api/accounts/1/terms', { back: 'lots' })).status, 400)
+  await call('PUT', '/api/accounts/1/terms', { fee: 99900, feeOn: addDays(now, -10), waiver: 10000000, back: 1.5 })
+  await call('POST', '/api/accounts/1/points', { side: 'good', text: 'Lounge', perYear: 4 })
+  await call('POST', '/api/card_points/1/uses', {})
+  await call('POST', '/api/card_points/1/uses', {})
+  await call('DELETE', '/api/card_points/1/uses')
+  const [card] = (await call('GET', '/api/setup')).json.cards
+  assert.deepEqual([card.fee, card.waiver, card.back, card.spent, card.from], [99900, 10000000, 1.5, 100000, addDays(now, -10)])
+  assert.deepEqual(card.points, [{ id: 1, side: 'good', text: 'Lounge', perYear: 4, used: 1 }])
+})
+
+test('a backup and a ledger file from version 1 still open', async () => {
+  const a = fresh(), b = fresh()
+  fillDemo(a.db)
+  const { card_terms, card_points, card_uses, ...old } = (await a.call('GET', '/api/export')).json
+  assert.equal((await b.call('POST', '/api/restore', { ...old, version: 1 })).status, 200)
+  assert.equal((await b.call('GET', '/api/setup')).json.accounts.length, 4)
+  assert.equal((await b.call('POST', '/api/restore', old)).status, 400)
+
+  const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
+  const first = openLedger(path)
+  first.exec("DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.close()
+  const again = openLedger(path)
+  assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 2)
+  again.close()
 })

@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { cardYear } from '../shared/cards.ts'
 import { addDays, addMonths, daysIn, today } from '../shared/dates.ts'
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
-import type { Account, AppRow, Bill, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Setup, Transaction, YearView } from '../shared/types.ts'
+import type { Account, AppRow, Bill, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Setup, Transaction, YearView } from '../shared/types.ts'
 
 type Row = Record<string, unknown>
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -62,6 +63,21 @@ export function bills(db: DatabaseSync): Bill[] {
   })
 }
 
+/** What each open card costs, what it gives, and what was spent on it in its current year. */
+export function cards(db: DatabaseSync): CardFacts[] {
+  const spent = db.prepare(`SELECT -coalesce(sum(t.amount), 0) AS n FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.account_id = ? AND t.date BETWEEN ? AND ? AND coalesce(c.kind, 'spend') != 'moved'`)
+  const points = db.prepare(`SELECT p.*, (SELECT count(*) FROM card_uses u WHERE u.point_id = p.id AND u.date BETWEEN ? AND ?) AS used
+    FROM card_points p WHERE p.account_id = ? ORDER BY p.id`)
+  return (db.prepare("SELECT a.id, t.* FROM accounts a LEFT JOIN card_terms t ON t.account_id = a.id WHERE a.kind = 'card' AND a.closed = 0 ORDER BY a.name").all() as Row[]).map((c) => {
+    const id = Number(c.id), feeOn = text(c.fee_on), { from, to } = cardYear(feeOn, today())
+    return {
+      accountId: id, fee: Number(c.fee ?? 0), feeOn, waiver: num(c.waiver), back: num(c.back), from, to, spent: Number(spent.get(id, from, to)!.n),
+      points: (points.all(from, to, id) as Row[]).map((p) => ({ id: Number(p.id), side: p.side as 'good' | 'bad', text: String(p.text), perYear: num(p.per_year), used: Number(p.used) })),
+    }
+  })
+}
+
 export function loans(db: DatabaseSync): Loan[] {
   const payments = db.prepare('SELECT id, date, amount FROM loan_payments WHERE loan_id = ? ORDER BY date DESC')
   return (db.prepare('SELECT * FROM loans ORDER BY id').all() as Row[]).map((l) => ({
@@ -84,7 +100,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
 }
 
 /** Totals by category for a range of dates. */

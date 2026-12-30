@@ -199,6 +199,14 @@ dt { color: var(--ink-2); }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .card .row-actions { padding: 0 20px; }
 
+.worth { margin: 0 20px; padding: 12px 0; border-top: 1px solid var(--crease); display: grid; gap: 8px; justify-items: start; font-size: 15px; }
+.worth .bar { width: 100%; } .worth .bar i { background: var(--in); }
+.worth ul { width: 100%; }
+.worth li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 5px 0; }
+.worth .sign { flex: none; width: 20px; height: 20px; border-radius: 50%; color: var(--page); font-weight: 700; line-height: 20px; text-align: center; background: var(--in); }
+.worth .bad .sign { background: var(--alert); }
+.worth .point { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; } .worth .point small { display: block; } .point-actions { display: flex; gap: 12px; margin-left: auto; }
+
 /* Repeating charges */
 .app-map { columns: 2 380px; column-gap: 28px; }
 .app-group { break-inside: avoid; margin-bottom: 28px; background: var(--page); border-radius: 3px; box-shadow: var(--shadow); padding: 18px 22px 8px; }

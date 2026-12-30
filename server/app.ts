@@ -6,7 +6,7 @@ import { isDate, today } from '../shared/dates.ts'
 import { emiFor } from '../shared/loan.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { Mapping } from '../shared/types.ts'
-import { addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
+import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { readStatement, saveRows } from './importer.ts'
@@ -134,6 +134,29 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.delete('/api/accounts/:id', (c) => { run('DELETE FROM accounts WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
+  const cardOf = (id: number) => {
+    if (!db.prepare("SELECT 1 FROM accounts WHERE id = ? AND kind = 'card'").get(id)) throw new HTTPException(404, { message: 'That card is no longer here. Reload the page.' })
+    return id
+  }
+  app.put('/api/accounts/:id/terms', async (c) => {
+    const b = await readBody(c)
+    const back = maybe(b, 'back', () => Number(b.back))
+    if (back !== null && !(back >= 0 && back <= 100)) throw bad('What you get back must be between 0 and 100 percent.')
+    db.prepare('INSERT OR REPLACE INTO card_terms (account_id, fee, fee_on, waiver, back) VALUES (?, ?, ?, ?, ?)').run(cardOf(idOf(c)),
+      maybe(b, 'fee', () => read.positive(b, 'fee', 'The yearly fee')) ?? 0, maybe(b, 'feeOn', () => read.date(b, 'feeOn', 'The fee')),
+      maybe(b, 'waiver', () => read.positive(b, 'waiver', 'The spending that skips the fee')), back)
+    return c.json({ ok: true })
+  })
+  app.post('/api/accounts/:id/points', async (c) => {
+    const b = await readBody(c)
+    db.prepare('INSERT INTO card_points (account_id, side, text, per_year) VALUES (?, ?, ?, ?)').run(cardOf(idOf(c)), read.oneOf(b, 'side', ['good', 'bad'], 'The kind'),
+      read.text(b, 'text', 'The point', 120), maybe(b, 'perYear', () => read.positive(b, 'perYear', 'Times a year')))
+    return c.json({ ok: true })
+  })
+  app.delete('/api/card_points/:id', (c) => { run('DELETE FROM card_points WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
+  app.post('/api/card_points/:id/uses', (c) => { db.prepare('INSERT INTO card_uses (point_id, date) VALUES (?, ?)').run(idOf(c), today()); return c.json({ ok: true }) })
+  app.delete('/api/card_points/:id/uses', (c) => { run('DELETE FROM card_uses WHERE id = (SELECT max(id) FROM card_uses WHERE point_id = ?)', idOf(c)); return c.json({ ok: true }) })
+
   const categoryFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'kind', ['income', 'spend', 'loan', 'invest', 'moved'], 'How it counts'),
     maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit'))] as const
   app.post('/api/categories', async (c) => {
@@ -221,7 +244,9 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.post('/api/restore', async (c) => {
     const b = await readBody(c)
-    if (b.app !== 'bahi' || b.version !== VERSION || TABLES.some((t) => !Array.isArray(b[t]))) throw bad('That is not a backup made by this version of the app.')
+    const version = Number(b.version)
+    const older = (t: typeof TABLES[number]) => b[t] === undefined && version < (ADDED_IN[t] ?? 0)
+    if (b.app !== 'bahi' || !Number.isInteger(b.version) || version < 1 || version > VERSION || TABLES.some((t) => !Array.isArray(b[t]) && !older(t))) throw bad('That is not a backup this version of the app can read.')
     try {
       atomically(db, () => {
         for (const t of TABLES) db.exec(`DELETE FROM ${t}`)
@@ -229,7 +254,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
         for (const t of [...TABLES].reverse()) {
           const columns = db.prepare(`PRAGMA table_info(${t})`).all().map((x) => String(x.name))
           const add = db.prepare(`INSERT INTO ${t} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
-          for (const r of b[t] as Row[]) add.run(...columns.map((k) => (r[k] ?? null) as SQLInputValue))
+          for (const r of (b[t] ?? []) as Row[]) add.run(...columns.map((k) => (r[k] ?? null) as SQLInputValue))
         }
       })
     } catch (error) {
