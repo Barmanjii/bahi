@@ -31,9 +31,10 @@ for (const width of [320, 768, 1024, 1920, 2560]) {
   test(`every page fits a ${width} pixel wide screen`, async ({ page }, info) => {
     test.skip(info.project.name !== 'laptop', 'Sizes are set here, so one run is enough')
     await page.setViewportSize({ width, height: 900 })
-    for (const where of ['month', 'year', 'transactions', 'accounts', 'repeating', 'loans', 'settings']) {
+    const pages = { month: / \d{4}$/, year: /^\d{4}$/, transactions: 'Transactions', accounts: 'Cards and accounts', repeating: 'Repeating charges', loans: 'Loans', settings: 'Settings' }
+    for (const [where, title] of Object.entries(pages)) {
       await page.goto(`/#/${where}`)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), where).toBeLessThanOrEqual(0)
     }
   })

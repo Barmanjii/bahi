@@ -409,7 +409,9 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   --lit: radial-gradient(120% 90% at 62% -10%, color-mix(in oklch, var(--cover) 74%, #ff9d6b) 0, transparent 62%), linear-gradient(160deg, var(--cover), color-mix(in srgb, var(--cover) 62%, #000));
   /* What paper uses, kept here so that sheets can take it back from the cloth around them */
   --p-ink: var(--ink); --p-ink-2: var(--ink-2); --p-page: var(--page); --p-press: var(--press); --p-crease: var(--crease); --p-action: var(--action); --p-on-action: var(--on-action); --p-track: var(--track);
-  & body { background: var(--cloth), var(--lit) fixed, var(--cover); }
+  /* A layer of its own, because a fixed background repaints on every scroll and key press on phones */
+  & body { background: var(--cover); isolation: isolate; }
+  & body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--cloth), var(--lit); }
   & main { --wide: 1700px; margin: 0; padding-top: 30px; background: none; box-shadow: none; border-radius: 0; color: var(--ink);
     --ink: #fff; --ink-2: var(--on-cover-2); --page: rgb(0 0 0 / .2); --press: rgb(0 0 0 / .36); --crease: rgb(255 255 255 / .22); --action: var(--thread); --on-action: #2b1d00; --track: rgb(0 0 0 / .28); }
   & main :is(.sheet, .chart, .card, .loan, .app-group, .ledger, .dues, .paper) {
