@@ -98,6 +98,21 @@ test('a bad form says what is wrong and keeps what was typed', async ({ page }) 
   await expect(dialog(page)).toHaveCount(0)
 })
 
+test('settings show how much of a monthly limit is used', async ({ page }) => {
+  await open(page, 'settings')
+  const limit = page.locator('.limits li', { hasText: 'Health' })
+  await expect(limit).toHaveCount(0)
+  await page.getByRole('button', { name: 'Health', exact: true }).click()
+  await dialog(page).getByLabel('Monthly limit').fill('9000')
+  await dialog(page).getByRole('button', { name: 'Save category' }).click()
+  await expect(limit).toContainText('of ₹9,000')
+  await expect(limit).toContainText(/₹[\d,]+ (left|over)/)
+  await limit.getByRole('button').click()
+  await dialog(page).getByLabel('Monthly limit').fill('')
+  await dialog(page).getByRole('button', { name: 'Save category' }).click()
+  await expect(limit).toHaveCount(0)
+})
+
 test('export, delete everything, then restore', async ({ page }) => {
   await open(page, 'settings')
   const download = page.waitForEvent('download')

@@ -16,7 +16,8 @@ import { BookShelf, lookData, Mini } from './books.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
 import { InsurancePage } from './policies.tsx'
-import { AccountsPage, AppsPage, LoansPage, MonthPage, SettingsPage, TransactionsPage, YearPage } from './pages.tsx'
+import { AccountsPage, AppsPage, LoansPage, MonthPage, TransactionsPage, YearPage } from './pages.tsx'
+import { SettingsPage } from './settings.tsx'
 import { LedgerContext, Problem } from './ui.tsx'
 
 /** Page, its name, a short name for the phone's bottom bar, and an icon drawn on a 24 unit grid. */
