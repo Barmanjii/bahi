@@ -13,6 +13,7 @@ import type { Setup } from '../../shared/types.ts'
 import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
+import { CardPage } from './cards.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
 import { InsurancePage } from './policies.tsx'
@@ -36,6 +37,8 @@ interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; tur
 /** One open book. */
 function App({ books, book, reload, turnTo }: AppProps) {
   const route = useRoute()
+  // A card's own page belongs to Cards and accounts.
+  const at = route.page === 'card' ? 'accounts' : route.page
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [note, setNote] = useState<Note | null>(null)
@@ -46,11 +49,11 @@ function App({ books, book, reload, turnTo }: AppProps) {
   const say = useCallback((text: string, writing?: Writing) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), 5000) }, [])
   const close = useCallback(() => setDialog(null), [])
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])
-  useEffect(() => { document.title = `${NAV.find(([p]) => p === route.page)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | ${book.name}`; scrollTo(0, 0) }, [route.page, book.name])
+  useEffect(() => { document.title = `${NAV.find(([p]) => p === at)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | ${book.name}`; scrollTo(0, 0) }, [route.page, at, book.name])
   const ledger = useMemo(() => setup && { books, book, reload, turnTo, setup, version, changed, say, open: setDialog, close }, [books, book, reload, turnTo, setup, version, changed, say, close])
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
-    month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
+    card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
     repeating: <AppsPage />, loans: <LoansPage />, insurance: <InsurancePage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
@@ -58,7 +61,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       <nav className="spine" aria-label="Main">
         <button className="brand" aria-label={`${book.name}. Your books`} onClick={() => setDialog(<BookShelf />)}><Mini look={book.look} /><span>{book.name}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>
-        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p}><a href={`#/${p}`} aria-label={label} aria-current={route.page === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span><span className="brief">{brief}</span></a></li>)}</ul>
+        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p}><a href={`#/${p}`} aria-label={label} aria-current={at === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span><span className="brief">{brief}</span></a></li>)}</ul>
         <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
         <div className="spine-actions">
           <button onClick={() => setDialog(<ImportStatement />)}><span className="full">Add statement</span><span className="brief">+ Statement</span></button>

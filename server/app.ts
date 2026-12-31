@@ -180,6 +180,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.delete('/api/categories/:id', (c) => { run('DELETE FROM categories WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
+  app.get('/api/accounts/:id/billed', (c) => c.json(views.billed(db, idOf(c), Number(c.req.query('bill')) || null)))
   app.post('/api/bills', async (c) => {
     const b = await readBody(c)
     db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum) VALUES (?, ?, ?, ?, ?)').run(

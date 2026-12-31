@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
-import type { Account, AppRow, Bill, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
-import { CardCompare, CardWorth, EditTerms } from './cards.tsx'
+import type { Account, AppRow, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import { CardCompare, limitUsed } from './cards.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddBill, AddPayment, EditAccount, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { AddPayment, EditAccount, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, LoansThread, MonthThread } from './thread.tsx'
@@ -82,7 +82,7 @@ function DueList({ dues }: { dues: Due[] }) {
         {rows.map((d) => (
           <li key={`${d.kind}${d.id}${d.name}${d.accountId}`} className={d.date < setup.today ? 'late' : ''}>
             <span className="when">{when(d)}</span>
-            <span className="what">{d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'policy' ? (d.date < setup.today ? 'Insurance, the cover may have stopped' : 'Insurance') : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
+            <span className="what">{d.kind === 'bill' ? <a href={`#/card?id=${d.accountId}&bill=${d.id}`}>{d.name}</a> : d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'policy' ? (d.date < setup.today ? 'Insurance, the cover may have stopped' : 'Insurance') : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
             <span className="how-much"><Money paise={d.amount} />
               {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
               {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}>Mark paid</button>}
@@ -198,41 +198,24 @@ function Standing() {
   )
 }
 
-function PastBill({ bill }: { bill: Bill }) {
-  const { setup } = useLedger()
-  const act = useAct()
-  const late = (bill.paidOn ?? setup.today) > bill.dueDate
-  return (
-    <li><Money paise={bill.total} /><span className={late ? 'late-bill' : ''}>{bill.paidOn ? `Paid ${day(bill.paidOn, setup.today)}${late ? ', late' : ''}` : `Unpaid, was due ${day(bill.dueDate, setup.today)}`}</span>
-      {bill.marked && <button className="link" onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: false }), 'Bill marked as not paid')}>Not paid</button>}
-      <button className="link" onClick={() => act(() => api(`bills/${bill.id}`, 'DELETE'), 'Bill removed')}>Remove</button></li>
-  )
-}
-
 export function AccountsPage() {
   const { setup, open } = useLedger()
   const act = useAct()
   const card = (a: Account) => {
     const bill = setup.bills.find((b) => b.accountId === a.id && !b.paidOn)
-    const past = setup.bills.filter((b) => b.accountId === a.id && b !== bill), facts = setup.cards.find((c) => c.accountId === a.id)
-    const used = (bill ? bill.total - bill.paid : 0) + (a.sinceBill ?? 0)
     return (
       <li key={a.id} className="card">
-        <button className="card-face" onClick={() => open(<EditAccount account={a} />)}><strong>{a.name}</strong><span>{a.last4 ? `ends ${a.last4}` : 'Add last four digits'}</span></button>
+        <a className="card-face" href={`#/card?id=${a.id}`}><strong>{a.name}</strong><span>{a.last4 ? `ends ${a.last4}` : ''}</span></a>
         <dl>
           <div className={bill && bill.dueDate < setup.today ? 'overdue' : ''}><dt>{bill ? `Bill ${bill.dueDate < setup.today ? 'was due' : 'due'} ${day(bill.dueDate, setup.today)}` : 'Bill'}</dt><dd>{bill ? <Money paise={bill.total - bill.paid} exact /> : 'None waiting'}
             {bill && bill.paid > 0 && <small>{rupees(bill.paid)} of {rupees(bill.total)} paid</small>}{bill && !bill.paid && bill.minimum && <small>Minimum {rupees(bill.minimum)}</small>}</dd></div>
           <div><dt>Spent since the last bill</dt><dd>{a.sinceBill === null ? 'Add a bill to see' : <Money paise={a.sinceBill} exact />}</dd></div>
-          <div><dt>Limit used</dt><dd>{a.creditLimit && a.sinceBill !== null ? `${Math.max(0, Math.round((used / a.creditLimit) * 100))}% of ${rupees(a.creditLimit)}` : a.creditLimit ? 'Add a bill to see' : 'Add the limit to see'}</dd></div>
+          <div><dt>Limit used</dt><dd>{limitUsed(a, setup.bills)}</dd></div>
         </dl>
-        {facts && <CardWorth facts={facts} />}
         <p className="row-actions">
+          <button onClick={() => go('card', { id: a.id })}>Bills and benefits</button>
           {bill && <button onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
-          <button onClick={() => open(<AddBill accountId={a.id} />)}>Add bill</button>
-          {facts && <button onClick={() => open(<EditTerms facts={facts} name={a.name} />)}>Fee and rewards</button>}
-          <button onClick={() => go('transactions', { account: a.id })}>See entries</button>
         </p>
-        {past.length > 0 && <details><summary>Earlier bills ({past.length})</summary><ul className="simple">{past.map((b) => <PastBill key={b.id} bill={b} />)}</ul></details>}
       </li>
     )
   }

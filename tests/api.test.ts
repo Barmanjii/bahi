@@ -36,6 +36,25 @@ test('loading a file twice adds nothing, and equal charges on one day both stay'
   assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 0, already: 8, skipped: 0 })
 })
 
+test('a card bill lists what was bought between it and the bill before it', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Test Card', kind: 'card' })
+  const { categories } = (await call('GET', '/api/setup')).json
+  const id = (name: string) => categories.find((c: any) => c.name === name).id
+  for (const [date, amount, category] of [['2026-10-05', -100, null], ['2026-10-10', -5000, null], ['2026-10-11', -30000, 'Shopping'], ['2026-10-20', 40000, 'Card bills'], ['2026-11-10', 10000, 'Shopping'], ['2026-11-11', -700, null]] as const) {
+    await call('POST', '/api/transactions', { accountId: 1, date, amount, description: 'Shop', categoryId: category && id(category) })
+  }
+  const billed = async (bill?: number) => (await call('GET', `/api/accounts/1/billed${bill ? `?bill=${bill}` : ''}`)).json
+  assert.equal(await billed(), null, 'no bill, so no dates to go by')
+  for (const statementDate of ['2026-10-10', '2026-11-10', null]) await call('POST', '/api/bills', { accountId: 1, statementDate, dueDate: '2026-12-01', total: 20000 })
+  assert.deepEqual([(await billed(1)).total, (await billed(1)).from], [5100, '2026-09-11'])
+  const second = await billed(2)
+  assert.deepEqual([second.from, second.to, second.total, second.rows.length], ['2026-10-11', '2026-11-10', 20000, 2], 'the payment is not a purchase, and the refund is taken off')
+  assert.deepEqual(second.categories, [{ name: 'Shopping', total: 20000 }])
+  assert.equal((await billed()).total, 700)
+  assert.equal(await billed(3), null)
+})
+
 test('card bills and borrowed money do not count as spending or income', async () => {
   const { call } = fresh()
   await call('POST', '/api/import', { text: CSV })
