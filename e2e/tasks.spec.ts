@@ -250,29 +250,34 @@ test('a repeating charge can be moved to another group', async ({ page }) => {
   await expect(page.getByLabel('Search')).toHaveValue('Spotify')
 })
 
-test('payments found in mails can be sorted, added and skipped', async ({ page }) => {
-  await page.goto('/#/inbox')
+test('mails can be pasted, and what they say sorted, added and skipped', async ({ page }, info) => {
+  // One server answers every project in turn, so each one brings mails of its own.
+  const n = 1 + ['laptop', 'laptop dark', 'phone'].indexOf(info.project.name), digits = `900${n}`
   const row = (name: string) => page.locator('.inbox li').filter({ hasText: name })
-  await page.getByLabel('Category for Chai Point').selectOption({ label: 'Groceries' })
-  await row('Chai Point').getByRole('button', { name: 'Add' }).click()
-  await expect(row('Chai Point')).toHaveCount(0)
-  await row('Biryani House').getByRole('button', { name: 'Skip' }).click()
-  await expect(row('Biryani House')).toHaveCount(0)
-  await page.getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
-  await expect(page.getByLabel('Category for City Metro')).toBeVisible()
-
-  await page.goto('/#/transactions?q=Chai Point')
-  await expect(page.locator('.entries li').first()).toContainText('Groceries')
-  await expect(page.locator('.entries li').first()).toContainText('60')
-})
-
-test('the text of a mail can be pasted', async ({ page }) => {
+  const paste = async (text: string) => {
+    await page.getByRole('button', { name: 'Paste a mail' }).click()
+    await page.getByLabel("The bank's mail").fill(text)
+    await dialog(page).getByRole('button', { name: 'Read it' }).click()
+  }
   await page.goto('/#/inbox')
-  await page.getByRole('button', { name: 'Paste a mail' }).click()
-  await page.getByLabel("The bank's mail").fill('Hello there.')
-  await dialog(page).getByRole('button', { name: 'Read it' }).click()
+  await paste('Hello there.')
   await expect(dialog(page)).toContainText('No new payment or bill was found')
-  await page.getByLabel("The bank's mail").fill('Rs 77.00 spent on your card ending 7702 at CORNER BAKERY. Thank you.')
-  await dialog(page).getByRole('button', { name: 'Read it' }).click()
-  await expect(page.locator('.inbox li').filter({ hasText: 'Corner Bakery' })).toContainText('77')
+  await page.keyboard.press('Escape')
+  for (const [shop, amount, card] of [[`Bakery ${'xyz'[n - 1]}`, 70 + n, '7702'], [`Florist ${'xyz'[n - 1]}`, 80 + n, '7702'], [`Tailor ${'xyz'[n - 1]}`, 90 + n, digits]]) {
+    await paste(`Rs ${amount}.00 spent on your card ending ${card} at ${shop}. Thank you.`)
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(row(String(shop))).toContainText(String(amount))
+  }
+  const [bakery, florist, tailor] = ['Bakery', 'Florist', 'Tailor'].map((s) => `${s} ${'xyz'[n - 1]}`)
+  await page.getByLabel(`Category for ${bakery}`).selectOption({ label: 'Groceries' })
+  await row(bakery).getByRole('button', { name: 'Add' }).click()
+  await expect(row(bakery)).toHaveCount(0)
+  await row(florist).getByRole('button', { name: 'Skip' }).click()
+  await expect(row(florist)).toHaveCount(0)
+  await page.locator('.inbox').filter({ hasText: `Ending ${digits}` }).getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
+  await expect(page.getByLabel(`Category for ${tailor}`)).toBeVisible()
+
+  await page.goto(`/#/transactions?q=${bakery}`)
+  await expect(page.locator('.entries li')).toHaveCount(1)
+  await expect(page.locator('.entries li')).toContainText('Groceries')
 })
