@@ -32,7 +32,7 @@ Open <http://localhost:4321>.
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, what is still to pay this month and what is due next. Calendar or April to March years. |
 | Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
-| Inbox | Reads the text of a bank's payment or bill mail and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
+| Inbox | Finds payments and bills in your bank's mails, from Gmail or pasted, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. Why you took it, what was agreed, and what closing it today would cost and save. |
@@ -58,6 +58,17 @@ Try it at <https://barmanjii.github.io/bahi/>. For real accounts, run Bahi on yo
 
 To back up, use **Settings > Export everything**, or copy the data folder while the app is stopped.
 
+## Connecting Gmail
+
+Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that your banks send, and lists them for you to add or skip.
+
+- It asks Google for read only access and fetches mails from bank and card company addresses only. `server/mail.ts` has the list.
+- Mails go straight from Google to your computer. Bahi keeps the payment or bill it found with the mail's sender and subject, not the mail itself.
+- You need your own Google key for now. The dialog has the steps. Google shows a warning because the key's app is not verified by them.
+- The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
+
+Alerts are read by wording, so some banks or mail types may not be recognised yet. Statements that come as PDF attachments are listed but not read.
+
 ## Importing statements
 
 Bahi reads CSV files. Save Excel statements as CSV first. PDF is not supported.
@@ -78,7 +89,7 @@ Importing the same file again adds nothing. Remove an import under **Settings > 
 ## Security
 
 - The server listens on `127.0.0.1` only and has no login. Do not put it behind a public proxy.
-- Requests from other origins are rejected. The app makes no outbound requests.
+- Requests from other origins are rejected. The app contacts nobody, except Google after you connect Gmail.
 - Ledger files and exports are not encrypted. Use disk encryption.
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md).

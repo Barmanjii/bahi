@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { guessCategory } from '../shared/emoji.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { InboxItem } from '../shared/types.ts'
 import { atomically } from './db.ts'
@@ -40,7 +41,8 @@ export function takeMails(db: DatabaseSync, mails: Mail[]) {
 export function inbox(db: DatabaseSync): InboxItem[] {
   const sorted = db.prepare(`SELECT coalesce((SELECT category_id FROM rules WHERE merchant = ?),
     (SELECT category_id FROM transactions WHERE merchant = ? AND category_id IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1)) AS id`)
-  const cardBills = num(db.prepare("SELECT id FROM categories WHERE name = 'Card bills'").get()?.id ?? null)
+  const categories = new Map(db.prepare('SELECT id, name FROM categories').all().map((c) => [String(c.name), Number(c.id)])), names = [...categories.keys()]
+  const guess = (r: Row, who: string) => categories.get(r.description === 'PAYMENT RECEIVED' ? 'Card bills' : guessCategory(who, names) ?? '') ?? null
   const same = db.prepare(`SELECT id FROM transactions WHERE account_id = ? AND amount = ? AND date BETWEEN date(?, '-1 day') AND date(?, '+4 days')
     AND id NOT IN (SELECT transaction_id FROM inbox WHERE transaction_id IS NOT NULL) ORDER BY abs(julianday(date) - julianday(?)), id`)
   const billed = db.prepare('SELECT id FROM bills WHERE account_id = ? AND due_date = ?')
@@ -57,7 +59,7 @@ export function inbox(db: DatabaseSync): InboxItem[] {
       id: Number(r.id), kind: r.kind as InboxItem['kind'], sender: String(r.sender), subject: String(r.subject), receivedOn: String(r.received_on),
       last4: text(r.last4), accountId: account, date: text(r.date), who, description: text(r.description), amount: num(r.amount),
       minimum: num(r.minimum), dueOn: text(r.due_on), have,
-      categoryId: who === null ? null : num(sorted.get(who, who)!.id) ?? (r.description === 'PAYMENT RECEIVED' ? cardBills : null),
+      categoryId: who === null ? null : num(sorted.get(who, who)!.id) ?? guess(r, who),
     }
   })
 }

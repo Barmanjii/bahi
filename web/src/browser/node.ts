@@ -87,6 +87,8 @@ export const readdirSync = (folder: string) => [...files.keys()].filter((p) => p
 export const rmSync = (path: string) => { files.delete(path) }
 export const join = (...parts: string[]) => parts.join('/')
 export const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'))
+/** Only for signing in to Google, which the demo refuses. */
+export const randomBytes = (n: number): Buffer => { throw new Error(`No ${n} bytes in the demo.`) }
 export const randomUUID = () => crypto.randomUUID()
 /** The server only needs equal text to give an equal result, so the text itself will do. */
 export const createHash = () => {

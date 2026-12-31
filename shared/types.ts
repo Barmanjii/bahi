@@ -65,6 +65,11 @@ export interface InboxItem {
   /** The entry or bill already in the book that this looks the same as. */
   have: number | null
 }
+/** The mailbox that a book reads. `ended` means Google wants the person to connect again. */
+export interface MailBox { email: string | null; readAt: number | null; ended: boolean
+  /** True when the app has no Google key of its own, so each person needs theirs. */
+  ownKey: boolean
+}
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
 export interface Loan {
   id: number; name: string; direction: 'borrowed' | 'lent'; principal: number; rate: number
@@ -103,7 +108,7 @@ export interface AppRow {
   /** Guessed from the name and category, unless a person chose it. */
   group: Group
 }
-export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; months: string[] }
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

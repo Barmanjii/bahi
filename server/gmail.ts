@@ -1,0 +1,175 @@
+import { createHash, randomBytes } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import type { MailBox } from '../shared/types.ts'
+import { readSetting, writeSetting } from './db.ts'
+import { bad } from './http.ts'
+import { takeMails } from './inbox.ts'
+import { fromBank, readMail, SENDERS, textOf } from './mail.ts'
+import type { Mail } from './mail.ts'
+
+/**
+ * Reads bank mails from a person's own Gmail. Google is the only address on the internet this app ever talks to, and only after
+ * they connect. The permission is read only, and the token stays in the book's settings, which an export leaves out.
+ */
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
+/** The Google key that comes with the app. Without one, each person makes their own. A desktop app's key is not a secret. */
+const SHARED: Key | null = null
+const BATCH = 40
+
+interface Key { id: string; secret: string }
+interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean }
+interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number }
+interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
+
+/** Sign-ins that were started and not finished yet, by their one time code. */
+const started = new Map<string, Started>()
+const live = new WeakMap<DatabaseSync, Live>()
+
+const saved = (db: DatabaseSync) => JSON.parse(readSetting(db, 'gmail') ?? 'null') as Saved | null
+const save = (db: DatabaseSync, value: Saved | null) => writeSetting(db, 'gmail', JSON.stringify(value))
+
+/** The connected mailbox, without anything secret. */
+export function mailBox(db: DatabaseSync): MailBox {
+  const s = saved(db)
+  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, ownKey: SHARED === null }
+}
+
+async function ask(url: string, init: RequestInit = {}): Promise<Response> {
+  try { return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }) }
+  catch { throw bad('Could not reach Google. Check your internet connection and try again.') }
+}
+const form = (fields: Record<string, string>): RequestInit => ({ method: 'POST', body: new URLSearchParams(fields) })
+
+/** Starts a sign-in and gives the address of Google's page. `host` is this app's own address, where Google sends the person back. */
+export function startConnect(db: DatabaseSync, host: string, days: number, own: Key | null): string {
+  const key = own ?? SHARED
+  if (!key) throw bad('Enter the client ID of your Google key.')
+  for (const [code, s] of started) if (s.until < Date.now()) started.delete(code)
+  const state = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url')
+  const redirect = `http://127.0.0.1${host.match(/:\d+$/)?.[0] ?? ''}/gmail`
+  started.set(state, { db, key, verifier, redirect, back: `http://${host}`, since: Date.now() - days * 864e5, until: Date.now() + 15 * 60_000 })
+  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+    client_id: key.id, redirect_uri: redirect, response_type: 'code', scope: SCOPE, state,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'consent',
+  })}`
+}
+
+/** Finishes a sign-in when Google sends the person back. Gives the page to show next. */
+export async function finishConnect(state: string, code: string | undefined): Promise<string> {
+  const s = started.get(state)
+  started.delete(state)
+  if (!s || s.until < Date.now()) return '/#/inbox?mail=late'
+  const page = (mail: string) => `${s.back}/#/inbox?mail=${mail}`
+  if (!code) return page('refused')
+  try {
+    const answer = await ask('https://oauth2.googleapis.com/token', form({
+      client_id: s.key.id, ...(s.key.secret && { client_secret: s.key.secret }), code, code_verifier: s.verifier, grant_type: 'authorization_code', redirect_uri: s.redirect,
+    }))
+    const t = await answer.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string }
+    if (!answer.ok || !t.access_token || !t.refresh_token) return page('failed')
+    // A person can leave the box for mail unticked on Google's page.
+    if (!t.scope?.split(' ').includes(SCOPE)) return page('refused')
+    const profile = await ask(`${GMAIL}/profile`, { headers: { authorization: `Bearer ${t.access_token}` } })
+    if (!profile.ok) return page('failed')
+    const { emailAddress } = await profile.json() as { emailAddress: string }
+    save(s.db, { key: s.key, email: emailAddress, refresh: t.refresh_token, since: s.since, readAt: null })
+    live.set(s.db, { token: t.access_token, until: Date.now() + (t.expires_in ?? 0) * 1000, total: 0, began: 0 })
+    return page('connected')
+  } catch { return page('failed') }
+}
+
+async function token(db: DatabaseSync, s: Saved, now: Live): Promise<string> {
+  if (now.token && now.until! > Date.now() + 60_000) return now.token
+  const answer = await ask('https://oauth2.googleapis.com/token', form({ client_id: s.key.id, ...(s.key.secret && { client_secret: s.key.secret }), refresh_token: s.refresh, grant_type: 'refresh_token' }))
+  const t = await answer.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string }
+  if (t.error === 'invalid_grant') {
+    // Disconnecting while Google was answering ends the token too, and must not bring the mailbox back.
+    if (saved(db)?.refresh === s.refresh) save(db, { ...s, ended: true })
+    throw bad('Google has ended the connection. Connect Gmail again.')
+  }
+  if (!answer.ok || !t.access_token) throw bad('Google did not answer as expected. Try again later.')
+  now.until = Date.now() + (t.expires_in ?? 0) * 1000
+  return now.token = t.access_token
+}
+
+/** Asks Gmail for something, waiting and trying again when it says to slow down. */
+async function get<T>(path: string, bearer: string): Promise<T | null> {
+  for (let wait = 1000; ; wait *= 2) {
+    const answer = await ask(`${GMAIL}/${path}`, { headers: { authorization: `Bearer ${bearer}` } })
+    if (answer.ok) return await answer.json() as T
+    if (answer.status === 404) return null
+    const why = await answer.text()
+    const slow = answer.status === 429 || answer.status >= 500 || (answer.status === 403 && /rateLimitExceeded/i.test(why))
+    if (!slow && /accessNotConfigured|SERVICE_DISABLED/.test(why)) throw bad('The Gmail API is not turned on for this Google key. Turn it on in Google Cloud, wait a minute and try again.')
+    if (!slow || wait > 16_000) throw bad(slow ? 'Google asked to slow down. Try again in a few minutes.' : 'Google refused to show the mails. Connect Gmail again.')
+    await new Promise((done) => setTimeout(done, wait))
+  }
+}
+
+interface Part { mimeType?: string; headers?: { name: string; value: string }[]; body?: { data?: string }; parts?: Part[]; filename?: string }
+interface Message { id: string; internalDate: string; payload: Part }
+const bodies = (p: Part): string[] => [
+  ...(p.body?.data && !p.filename && /^text\/(plain|html)/.test(p.mimeType ?? '') ? [textOf(Buffer.from(p.body.data, 'base64url').toString('utf8'), p.mimeType!.startsWith('text/html'))] : []),
+  ...(p.parts ?? []).flatMap(bodies),
+]
+
+/** A Gmail message as plain text, or null when it is not from a bank. */
+export function toMail(m: Message): Mail | null {
+  const header = (name: string) => m.payload.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
+  const from = header('from').match(/<([^<>]+)>\s*$/)?.[1] ?? header('from').trim()
+  if (!fromBank(from) || /\bdmarc=fail/i.test(header('authentication-results'))) return null
+  const day = new Date(Number(m.internalDate)), pad = (n: number) => String(n).padStart(2, '0')
+  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}` }
+  // Some banks send a plain copy that says nothing, so the copy that can be read wins.
+  const texts = bodies(m.payload), good = texts.find((text) => { const r = readMail({ ...mail, text }); return r && r.kind !== 'unread' })
+  return { ...mail, text: good ?? texts.join('\n\n') }
+}
+
+/** Reads the next few mails. Call it again while `left` is more than zero. */
+export async function readGmail(db: DatabaseSync): Promise<{ found: number; left: number; total: number }> {
+  const s = saved(db)
+  if (!s) throw bad('Connect Gmail first.')
+  const now = live.get(db) ?? { total: 0, began: 0 }
+  live.set(db, now)
+  const bearer = await token(db, s, now)
+  if (!now.queue) {
+    const ids: string[] = [], began = Date.now()
+    // Mails can arrive late, so each run looks at one day it has seen before.
+    const q = `from:(${SENDERS.join(' OR ')}) after:${Math.floor((s.readAt ? s.since - 864e5 : s.since) / 1000)}`
+    for (let next: string | undefined = ''; next !== undefined;) {
+      const page: { messages?: { id: string }[]; nextPageToken?: string } | null = await get(`messages?${new URLSearchParams({ q, maxResults: '500', ...(next && { pageToken: next }) })}`, bearer)
+      ids.push(...(page?.messages ?? []).map((m) => m.id))
+      next = page?.nextPageToken
+    }
+    const known = db.prepare('SELECT 1 FROM inbox WHERE mail_id = ?')
+    now.queue = ids.filter((id) => !known.get(`gmail:${id}`))
+    now.total = now.queue.length
+    now.began = began
+  }
+  const batch = now.queue.slice(0, BATCH)
+  const mails: Mail[] = []
+  for (let i = 0; i < batch.length; i += 10) {
+    const some = await Promise.all(batch.slice(i, i + 10).map((id) => get<Message>(`messages/${id}?format=full`, bearer)))
+    for (const m of some) { const mail = m && toMail(m); if (mail) mails.push(mail) }
+  }
+  // Disconnected, or connected to another mailbox, while Google was answering.
+  if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0 }
+  const { found } = takeMails(db, mails), done = new Set(batch)
+  now.queue = now.queue?.filter((id) => !done.has(id))
+  const left = now.queue?.length ?? 0, total = now.total
+  if (!left) {
+    now.queue = undefined
+    save(db, { ...s, since: now.began, readAt: Date.now() })
+  }
+  return { found, left, total }
+}
+
+/** Forgets the mailbox, and asks Google to end the permission. What was already added to the book stays. */
+export async function disconnect(db: DatabaseSync): Promise<{ told: boolean }> {
+  const s = saved(db)
+  save(db, null)
+  live.delete(db)
+  if (!s) return { told: true }
+  return { told: await ask('https://oauth2.googleapis.com/revoke', form({ token: s.refresh })).then((r) => r.ok, () => false) }
+}

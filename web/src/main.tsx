@@ -14,7 +14,7 @@ import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { CardPage } from './cards.tsx'
-import { InboxPage } from './inbox.tsx'
+import { InboxPage, useMailAtStart } from './inbox.tsx'
 import { LoansPage } from './loans.tsx'
 import { RepeatingPage } from './repeating.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
@@ -53,13 +53,14 @@ function App({ books, book, reload, turnTo }: AppProps) {
   const changed = useCallback(() => setVersion((v) => v + 1), [])
   const say = useCallback((text: string, writing?: Writing) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), 5000) }, [])
   const close = useCallback(() => setDialog(null), [])
+  useMailAtStart(setup?.mail, route.page !== 'inbox', changed)
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])
   useEffect(() => { document.title = `${NAV.find(([p]) => p === at)?.[1] ?? (route.page === 'settings' ? 'Settings' : 'Month')} | ${book.name}`; scrollTo(0, 0) }, [route.page, at, book.name])
   const ledger = useMemo(() => setup && { books, book, reload, turnTo, setup, version, changed, say, open: setDialog, close }, [books, book, reload, turnTo, setup, version, changed, say, close])
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
-    repeating: <RepeatingPage />, loans: <LoansPage />, inbox: <InboxPage />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
+    repeating: <RepeatingPage />, loans: <LoansPage />, inbox: <InboxPage route={route} />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
     <LedgerContext value={ledger}>

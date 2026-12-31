@@ -11,6 +11,7 @@ import { GROUPS } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
+import { disconnect, readGmail, startConnect } from './gmail.ts'
 import { readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
 import * as views from './views.ts'
@@ -291,6 +292,18 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     if (!found) throw bad('No new payment or bill was found in that text.')
     return c.json({ found })
   })
+  app.post('/api/gmail/connect', async (c) => {
+    if (demo || !c.req.header('host')) throw bad('The demo reads made up mails only. Gmail can be connected in your own copy of Bahi.')
+    const b = await readBody(c)
+    const key = maybe(b, 'clientId', () => {
+      const id = read.text(b, 'clientId', 'The client ID', 200)
+      if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) throw bad('A client ID ends in .apps.googleusercontent.com. Copy it from Google Cloud.')
+      return { id, secret: read.text(b, 'clientSecret', 'The client secret', 200) }
+    })
+    return c.json({ url: startConnect(db, c.req.header('host')!, Number(read.oneOf(b, 'days', ['30', '90', '365'], 'How far back to read')), key) })
+  })
+  app.post('/api/gmail/read', async (c) => c.json(await readGmail(db)))
+  app.delete('/api/gmail', async (c) => c.json(await disconnect(db)))
   app.post('/api/inbox/add', async (c) => {
     const b = await readBody(c)
     if (!Array.isArray(b.items) || b.items.length > 5000) throw bad('Choose what to add.')
@@ -338,6 +351,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.post('/api/delete_everything', async (c) => {
     if ((await readBody(c)).confirm !== 'delete') throw bad('Type delete to confirm.')
+    await disconnect(db)
     atomically(db, () => { for (const t of TABLES) db.exec(`DELETE FROM ${t}`) })
     db.exec('VACUUM')
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')

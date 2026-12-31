@@ -281,3 +281,11 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
   await expect(page.locator('.entries li')).toHaveCount(1)
   await expect(page.locator('.entries li')).toContainText('Groceries')
 })
+
+test('the demo explains Gmail without connecting it', async ({ page }) => {
+  await page.goto('/#/inbox')
+  await page.getByRole('button', { name: 'Connect Gmail' }).click()
+  await expect(dialog(page)).toContainText('Reading only')
+  await expect(dialog(page)).toContainText('In your own copy of Bahi')
+  await expect(dialog(page).getByRole('button', { name: 'Go to Google' })).toHaveCount(0)
+})
