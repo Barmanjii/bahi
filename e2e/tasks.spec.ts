@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { lockedStatement } from './pdf.ts'
 import type { Page } from '@playwright/test'
 
 const open = async (page: Page, where: string) => { await page.goto(`/#/${where}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible() }
@@ -48,7 +49,7 @@ test('load a statement, then take it out again', async ({ page }) => {
 test('a PDF statement opens with its password and is checked against its balance', async ({ page }) => {
   await open(page, 'month')
   await page.getByRole('button', { name: /Add statement|\+ Statement/ }).click()
-  await dialog(page).locator('input[type=file]').setInputFiles('e2e/files/locked-statement.pdf')
+  await dialog(page).locator('input[type=file]').setInputFiles({ name: 'november.pdf', mimeType: 'application/pdf', buffer: lockedStatement('NEEM0101') })
   const password = dialog(page).getByLabel(/^Password of/)
   await password.fill('wrong')
   await dialog(page).getByRole('button', { name: 'Open' }).click()
