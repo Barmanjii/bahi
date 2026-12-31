@@ -1,5 +1,5 @@
 import { daysBetween } from '../shared/dates.ts'
-import { readAmount, readDate } from './importer.ts'
+import { readAmount, readDate } from '../shared/read.ts'
 
 /** One mail as plain text. A blank line ends a block, such as a table row or a paragraph. */
 export interface Mail { id: string; from: string; subject: string; date: string; text: string }
