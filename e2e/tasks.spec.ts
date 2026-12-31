@@ -289,3 +289,16 @@ test('the demo explains Gmail without connecting it', async ({ page }) => {
   await expect(dialog(page)).toContainText('In your own copy of Bahi')
   await expect(dialog(page).getByRole('button', { name: 'Go to Google' })).toHaveCount(0)
 })
+
+test('picking what to cut adds up what a year would keep', async ({ page }) => {
+  await page.goto('/#/patterns')
+  await expect(page.getByText('Within reach, every year')).toBeVisible()
+  const first = page.locator('.cuts li').first(), keeps = await first.locator('.keep .money').innerText()
+  await first.getByRole('checkbox').check()
+  await expect(page.getByText('You would keep, every year')).toBeVisible()
+  await expect(page.locator('.left .foil')).toHaveText(keeps)
+  await page.reload()
+  await expect(first.getByRole('checkbox')).toBeChecked()
+  await first.getByRole('checkbox').uncheck()
+  await expect(page.getByText('Within reach, every year')).toBeVisible()
+})

@@ -108,6 +108,24 @@ export interface AppRow {
   /** Guessed from the name and category, unless a person chose it. */
   group: Group
 }
+/** One way to spend less. The amounts are what was found, and the page puts them into words. */
+export interface Cut {
+  key: string; kind: 'subscription' | 'rise' | 'often' | 'fees'; name: string; categoryId: number | null; accountId: number | null
+  /** What it would keep in a year. */
+  saves: number
+  /** The price of one, or what a month costs, now and before it went up. */
+  now: number; before: number | null
+  /** How often in a month. */
+  times: number | null
+  every: AppRow['every'] | null; picked: boolean
+}
+export interface PatternView {
+  months: string[]; cuts: Cut[]
+  trends: { name: string; categoryId: number | null; months: number[]; now: number; before: number | null }[]
+  /** The average day, Monday first, without repeating charges and rare big ones. */
+  week: number[]
+  places: { merchant: string; categoryId: number | null; times: number; total: number }[]
+}
 export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]

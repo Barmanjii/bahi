@@ -13,7 +13,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 const text = (v: unknown) => (v === null || v === undefined ? null : String(v))
 
 /** How an entry counts. One that is not sorted yet counts by its direction. */
-const COUNTS_AS = "coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END)"
+export const COUNTS_AS = "coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END)"
 
 /** Days of a month to show, stopping at today in a month that is not over. */
 const daysSoFar = (m: string) => (m === today().slice(0, 7) ? Number(today().slice(8)) : daysIn(m))

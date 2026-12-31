@@ -14,6 +14,7 @@ import type { Body } from './http.ts'
 import { disconnect, readGmail, startConnect } from './gmail.ts'
 import { readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
+import { patterns, pickCut } from './patterns.ts'
 import * as views from './views.ts'
 
 type Row = Record<string, unknown>
@@ -75,6 +76,13 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     const first = Number(c.req.query('first') ?? 1)
     if (!Number.isInteger(first) || first < 1 || first > 12) throw bad('Use a first month from 1 to 12.')
     return c.json(views.year(db, c.req.param('year'), first))
+  })
+
+  app.get('/api/patterns', (c) => c.json(patterns(db)))
+  app.post('/api/patterns/pick', async (c) => {
+    const b = await readBody(c)
+    pickCut(db, read.text(b, 'key', 'The saving', 300), b.picked === true)
+    return c.json({ ok: true })
   })
 
   app.get('/api/transactions', (c) => {
