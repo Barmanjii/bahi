@@ -34,7 +34,7 @@ Open <http://localhost:4321>.
 | Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
-| Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |
+| Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. Why you took it, what was agreed, and what closing it today would cost and save. |
 | Insurance | Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
 | Appearance | Cover colour, paper, ink, pen and lettering per book, gold thread, paper book and digital styles, light and dark themes. |

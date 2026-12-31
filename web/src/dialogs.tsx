@@ -147,9 +147,11 @@ export function EditLoan({ loan }: { loan?: Loan }) {
     <Dialog title={loan ? loan.name : 'Add a loan'}>
       <Form action={loan ? 'Save loan' : 'Add loan'} done={loan ? 'Loan saved' : 'Loan added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'principal', 'The amount') ?? 0 })} save={(f) => api(loan ? `loans/${loan.id}` : 'loans', loan ? 'PUT' : 'POST', {
         direction, name: str(f, 'name'), principal: money(f, 'principal', 'The amount'), rate: Number(str(f, 'rate') ?? 0), emi: money(f, 'emi', 'The EMI'), months: idIn(f, 'months'), firstDue: str(f, 'first'), accountId: idIn(f, 'account'),
+        why: str(f, 'why'), rateType: str(f, 'rateType'), closeFee: str(f, 'closeFee'), closeAfter: idIn(f, 'closeAfter'), terms: str(f, 'terms'),
       })}>
         <Choice label="Direction" options={{ borrowed: 'I borrowed', lent: 'I lent' }} value={direction} pick={setDirection} />
         <Field label={direction === 'borrowed' ? 'Loan name or who from' : 'Who to'} wide><input name="name" defaultValue={loan?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label="Why" hint="What the money was for" wide><input name="why" defaultValue={loan?.why ?? ''} maxLength={200} autoComplete="off" /></Field>
         <Field label="Amount"><AmountInput name="principal" value={loan?.principal} required /></Field>
         <Field label={direction === 'borrowed' ? 'First EMI date' : 'Date given'} hint={direction === 'borrowed' ? 'Or the date you got the money' : undefined}><input type="date" name="first" defaultValue={loan?.firstDue} required /></Field>
         {direction === 'borrowed' && <>
@@ -157,7 +159,12 @@ export function EditLoan({ loan }: { loan?: Loan }) {
           <Field label="EMI" hint="Blank works it out from the months"><AmountInput name="emi" value={loan?.emi} /></Field>
           <Field label="Number of months" hint="Only needed when the EMI is blank"><input name="months" type="number" min="1" max="600" /></Field>
           <Field label="Paid from" hint="Choose the card for a card EMI"><AccountSelect name="account" value={loan?.accountId} blank="Not set" /></Field>
+          <h3 className="wide form-part">From your loan letter</h3>
+          <Field label="Kind of interest"><select name="rateType" defaultValue={loan?.rateType ?? ''}><option value="">Not sure</option><option value="fixed">Fixed, never changes</option><option value="floating">Floating, moves with the market</option></select></Field>
+          <Field label="Charge to close early, %" hint="Of what is left, with tax. 0 if none, blank if not sure"><input name="closeFee" type="number" step="0.01" min="0" max="100" defaultValue={loan?.closeFee ?? ''} /></Field>
+          <Field label="EMIs to pay before closing" hint="Blank if you can close any time"><input name="closeAfter" type="number" min="1" max="600" defaultValue={loan?.closeAfter ?? ''} /></Field>
         </>}
+        <Field label="What was agreed" hint="Part payments, late fees, the date it must be back" wide><textarea name="terms" rows={3} defaultValue={loan?.terms ?? ''} maxLength={1000} /></Field>
       </Form>
     </Dialog>
   )

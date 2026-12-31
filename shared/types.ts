@@ -56,6 +56,10 @@ export interface ImportedFile { id: number; name: string; addedOn: string; count
 export interface Loan {
   id: number; name: string; direction: 'borrowed' | 'lent'; principal: number; rate: number
   emi: number | null; firstDue: string; accountId: number | null
+  /** What the money was for, and what was agreed with the lender. */
+  why: string | null; rateType: 'fixed' | 'floating' | null; terms: string | null
+  /** Percent of what is left that the lender takes for closing early, and how many EMIs must be paid before that is allowed. */
+  closeFee: number | null; closeAfter: number | null
   payments: { id: number; date: string; amount: number }[]
 }
 export interface Line { categoryId: number | null; name: string; total: number; count: number; limit: number | null }
