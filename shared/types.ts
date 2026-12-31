@@ -28,6 +28,8 @@ export interface Bill { id: number; accountId: number; statementDate: string | n
   /** What the card's statement shows as paid towards this bill so far. */
   paid: number
 }
+/** The entries behind one card bill, or behind what is not billed yet. */
+export interface BilledView { from: string; to: string; total: number; categories: { name: string; total: number }[]; rows: Transaction[] }
 /** What a card costs and gives, over the card year that today falls in. */
 export interface CardFacts {
   accountId: number; fee: number; feeOn: string | null

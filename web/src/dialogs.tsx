@@ -81,7 +81,7 @@ const ACCOUNTS: Record<Account['kind'], { type: string; add: string; sample: str
 }
 
 /** An account drawn as the thing it is: a card, a passbook or a note. */
-function Drawn({ kind, name, last4, foot }: { kind: Account['kind']; name: string; last4: string; foot: string }) {
+export function Drawn({ kind, name, last4, foot }: { kind: Account['kind']; name: string; last4: string; foot: string }) {
   return (
     <div className="drawn" data-kind={kind} aria-hidden="true">
       <span className="drawn-kind">{ACCOUNTS[kind].type}</span>

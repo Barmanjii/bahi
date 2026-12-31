@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { CardFacts } from '../../shared/types.ts'
-import { useAct } from './dialogs.tsx'
-import { api, day, rupees } from './lib.ts'
-import { AmountInput, Choice, Dialog, Field, Form, Money, money, str, useLedger } from './ui.tsx'
+import type { Account, Bill, BilledView, CardFacts } from '../../shared/types.ts'
+import { AddBill, Drawn, EditAccount, EditEntry, useAct } from './dialogs.tsx'
+import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
+import type { Route } from './lib.ts'
+import { AmountInput, Choice, Dialog, Empty, Field, Form, Money, PageHead, money, str, useLedger, useThreadStyle } from './ui.tsx'
 
 const skipped = (c: CardFacts) => c.waiver !== null && c.spent >= c.waiver
 const known = (c: CardFacts) => c.fee > 0 || c.back !== null
@@ -76,5 +77,111 @@ function AddPoint({ accountId }: { accountId: number }) {
         {side === 'good' && <Field label="Times a year" hint="Only if it runs out, such as lounge visits"><input name="times" type="number" min="1" max="999" /></Field>}
       </Form>
     </Dialog>
+  )
+}
+
+const waiting = (bills: Bill[], id: number) => bills.filter((b) => b.accountId === id && !b.paidOn).reduce((s, b) => s + b.total - b.paid, 0)
+const share = (a: Account, bills: Bill[]) => (a.creditLimit && a.sinceBill !== null ? Math.max(0, Math.round(((waiting(bills, a.id) + a.sinceBill) / a.creditLimit) * 100)) : null)
+
+/** How much of a card's limit is taken, or what to add to find out. */
+export function limitUsed(a: Account, bills: Bill[]): string {
+  const part = share(a, bills)
+  return part !== null ? `${part}% of ${rupees(a.creditLimit!)}` : a.creditLimit ? 'Add a bill to see' : 'Add the limit to see'
+}
+
+/** The month a bill is known by. */
+const billMonth = (b: Bill) => (b.statementDate ?? b.dueDate).slice(0, 7)
+
+/** The last twelve bills as bars, and what is not billed yet. Pressing one opens it below. */
+function BillBars({ account: a, bills, chosen }: { account: Account; bills: Bill[]; chosen: Bill | undefined }) {
+  const { setup } = useLedger()
+  const shown = bills.slice(0, 12).reverse(), top = Math.max(1, a.sinceBill ?? 0, ...shown.map((b) => b.total))
+  const bar = (key: string, bill: number | null, value: number, label: string, about: string, className = '') => (
+    <button key={key} className={className} aria-pressed={bill === (chosen?.id ?? null)} aria-label={`${about}, ${rupees(value)}`} title={rupees(value)} onClick={() => go('card', { id: a.id, bill: bill ?? 'next' })}>
+      <span><i style={{ height: `${Math.max(2, (Math.max(0, value) / top) * 100)}%` }} /></span>{label}
+    </button>
+  )
+  return (
+    <div className="bill-bars" role="group" aria-label="Bills">
+      {shown.map((b) => bar(String(b.id), b.id, b.total, monthShort(billMonth(b)), `${monthName(billMonth(b))} ${billMonth(b).slice(0, 4)} bill${b.paidOn ? '' : b.dueDate < setup.today ? ', late' : ', to pay'}`, b.paidOn ? '' : 'unpaid'))}
+      {a.sinceBill !== null && bar('next', null, a.sinceBill, 'Next', 'Not billed yet', 'next')}
+    </div>
+  )
+}
+
+/** One bill: whether it is paid, what it was spent on, and every entry behind it. */
+function BillDetail({ account: a, bill: b }: { account: Account; bill?: Bill }) {
+  const { setup, version, open } = useLedger()
+  const act = useAct()
+  const [sure, setSure] = useState(false)
+  const { data } = useData<BilledView | null>(`accounts/${a.id}/billed${b ? `?bill=${b.id}` : ''}`, version)
+  const on = (date: string) => day(date, setup.today)
+  const late = b && (b.paidOn ?? setup.today) > b.dueDate
+  const top = data?.categories[0]?.total ?? 0, gap = b && data ? b.total - data.total : 0
+  return (
+    <section className="paper bill" aria-label="Bill">
+      <header>
+        <h2>{b ? `${monthName(billMonth(b))} ${billMonth(b).slice(0, 4)} bill` : 'Not billed yet'}</h2>
+        <strong><Money paise={b ? b.total : a.sinceBill ?? 0} exact /></strong>
+      </header>
+      {b && <p className={late ? 'late-bill' : ''}>{b.paidOn ? `Paid on ${on(b.paidOn)}${late ? `, late. It was due ${on(b.dueDate)}` : ''}.`
+        : <>{late ? 'Was due' : 'Pay by'} <b>{on(b.dueDate)}</b>{b.paid > 0 ? `. ${rupees(b.paid)} is paid, ${rupees(b.total - b.paid)} is left.` : b.minimum ? `. The minimum is ${rupees(b.minimum)}, and the rest would be charged interest.` : '.'}</>}</p>}
+      {b && <p className="row-actions">
+        {!b.paidOn && <button className="primary" onClick={() => act(() => api(`bills/${b.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
+        {b.marked && <button onClick={() => act(() => api(`bills/${b.id}`, 'PATCH', { paid: false }), 'Bill marked as not paid')}>Not paid</button>}
+        {sure ? <button className="danger" onClick={() => act(() => api(`bills/${b.id}`, 'DELETE'), 'Bill removed')}>Yes, remove this bill</button> : <button className="danger" onClick={() => setSure(true)}>Remove</button>}
+      </p>}
+      {data === null ? b && !b.statementDate && <p className="hint">Add bills with their statement date to see what they were spent on.</p>
+        : data.rows.length === 0 ? <p className="hint">No entries from {on(data.from)} to {on(data.to)}. Add this card's statement to see what it was spent on.</p> : <>
+          <h3>Spent on, {on(data.from)} to {on(data.to)}</h3>
+          <ul className="spent-on">{data.categories.map((c) => <li key={c.name}><span>{c.name}</span><Money paise={c.total} /><div className="bar"><i style={{ width: `${top > 0 ? Math.max(0, (c.total / top) * 100) : 0}%` }} /></div></li>)}</ul>
+          {gap !== 0 && <p className="hint">{gap > 0 ? `${rupees(gap)} of this bill is not in your entries, such as fees or a missing purchase.` : `Your entries come to ${rupees(-gap)} more than this bill.`}</p>}
+          <details><summary>{data.rows.length === 1 ? 'The 1 entry' : `All ${data.rows.length} entries`}</summary>
+            <ul className="bill-rows">{data.rows.map((t) => <li key={t.id}><small>{on(t.date)}</small><button className="bare" onClick={() => open(<EditEntry entry={t} />)}>{t.merchant}</button><Money paise={-t.amount} /></li>)}</ul>
+          </details>
+        </>}
+    </section>
+  )
+}
+
+/** One card on its own page: its bills, what each was spent on, and what the card gives. */
+export function CardPage({ route }: { route: Route }) {
+  const { setup, open } = useLedger()
+  const threaded = useThreadStyle()
+  const a = setup.accounts.find((x) => x.id === Number(route.params.get('id')) && x.kind === 'card')
+  if (!a) return <><PageHead title="Card" /><Empty title="This card is not here"><p><a href="#/accounts">See cards and accounts</a></p></Empty></>
+  const bills = setup.bills.filter((b) => b.accountId === a.id), facts = setup.cards.find((c) => c.accountId === a.id)
+  const asked = route.params.get('bill'), oldest = bills.findLast((b) => !b.paidOn)
+  const chosen = asked === 'next' && a.sinceBill !== null ? undefined : bills.find((b) => b.id === Number(asked)) ?? oldest ?? (a.sinceBill === null ? bills[0] : undefined)
+  const due = waiting(bills, a.id), part = share(a, setup.bills)
+  const label = oldest ? `To pay by ${day(oldest.dueDate, setup.today)}` : 'Nothing to pay'
+  const more: [string, string][] = []
+  if (a.sinceBill !== null) more.push(['Not billed yet', rupees(a.sinceBill)])
+  if (a.sinceBill !== null && a.creditLimit) more.push(['Limit left', rupees(a.creditLimit - due - a.sinceBill)])
+  return (
+    <>
+      <a className="back" href="#/accounts">Cards and accounts</a>
+      <PageHead title={a.name} tools={<div className="head-tools"><button onClick={() => open(<EditAccount account={a} />)}>Edit card</button><button className="primary" onClick={() => open(<AddBill accountId={a.id} />)}>Add bill</button></div>}
+        label={label} figure={due} facts={more} />
+      {!threaded && <dl className="standing">{[[label, rupees(due)], ...more].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      <div className="card-page">
+        <div className="card-side">
+          <Drawn kind="card" name={a.name} last4={a.last4 ?? ''} foot={a.creditLimit ? `Limit ${rupees(a.creditLimit)}` : ''} />
+          <section className="paper">
+            <h2>Limit used</h2>
+            <p>{limitUsed(a, setup.bills)}</p>
+            {part !== null && <div className="bar"><i className={part > 100 ? 'over' : ''} style={{ width: `${Math.min(100, part)}%` }} /></div>}
+          </section>
+          {facts && <section className="paper"><div className="block-head"><h2>Is it worth it</h2><button className="small" onClick={() => open(<EditTerms facts={facts} name={a.name} />)}>Fee and rewards</button></div><CardWorth facts={facts} /></section>}
+        </div>
+        <div>
+          {bills.length === 0 ? <section className="paper"><h2>No bills yet</h2><p className="hint">Add the last bill of this card. Then this page shows what is due, what is not billed yet and what each bill was spent on.</p></section> : <>
+            <section className="paper"><h2>Bills</h2><BillBars account={a} bills={bills} chosen={chosen} /></section>
+            <BillDetail key={chosen?.id ?? 'next'} account={a} bill={chosen} />
+          </>}
+          <p className="row-actions"><button onClick={() => go('transactions', { account: a.id })}>See all entries of this card</button></p>
+        </div>
+      </div>
+    </>
   )
 }

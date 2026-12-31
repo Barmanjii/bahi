@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { cardYear } from '../shared/cards.ts'
-import { addDays, addMonths, daysBetween, daysIn, today } from '../shared/dates.ts'
+import { addDays, addMonths, addMonthsToDate, daysBetween, daysIn, today } from '../shared/dates.ts'
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
-import type { Account, AppRow, Bill, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
+import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 
 type Row = Record<string, unknown>
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -262,6 +262,29 @@ export function apps(db: DatabaseSync): AppRow[] {
   return out.sort((a, b) => Number(b.active) - Number(a.active) || b.paidThisYear - a.paidThisYear)
 }
 
+const entry = (r: Row): Transaction => ({
+  id: Number(r.id), accountId: Number(r.account_id), date: String(r.date), description: String(r.description), merchant: String(r.merchant),
+  amount: Number(r.amount), categoryId: num(r.category_id), note: text(r.note), manual: String(r.fingerprint).startsWith('manual:'),
+})
+
+/** What one card bill is made of, or with no bill, what was bought since the last one. Null when the dates are not known. */
+export function billed(db: DatabaseSync, accountId: number, billId: number | null): BilledView | null {
+  const mine = db.prepare('SELECT id, statement_date AS date FROM bills WHERE account_id = ? AND statement_date IS NOT NULL ORDER BY statement_date DESC').all(accountId) as Row[]
+  const at = billId === null ? -1 : mine.findIndex((b) => Number(b.id) === billId)
+  if (!mine.length || (billId !== null && at < 0)) return null
+  const to = billId === null ? '9999-12-31' : String(mine[at].date)
+  // The first bill has none before it, so it is taken to cover the month up to its date.
+  const after = mine[at + 1] ? String(mine[at + 1].date) : addMonthsToDate(to, -1)
+  const rows = db.prepare(`SELECT t.*, c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+    WHERE t.account_id = ? AND t.date > ? AND t.date <= ? AND coalesce(c.kind, 'spend') != 'moved' ORDER BY t.date DESC, t.id DESC`).all(accountId, after, to) as Row[]
+  const totals = new Map<string, number>()
+  for (const r of rows) totals.set(text(r.category) ?? 'Not sorted yet', (totals.get(text(r.category) ?? 'Not sorted yet') ?? 0) - Number(r.amount))
+  return {
+    from: addDays(after, 1), to: billId === null ? today() : to, total: rows.reduce((s, r) => s - Number(r.amount), 0),
+    categories: [...totals].map(([name, total]) => ({ name, total })).sort((x, y) => y.total - x.total), rows: rows.map(entry),
+  }
+}
+
 export interface Filter { month?: string; account?: number; category?: number | 'none'; q?: string; offset?: number }
 
 /** Searches transactions, with totals for everything that matches. */
@@ -284,9 +307,6 @@ export function transactions(db: DatabaseSync, f: Filter) {
   const rows = db.prepare(`SELECT * FROM transactions WHERE ${sql} ORDER BY date DESC, id DESC LIMIT 100 OFFSET ?`).all(...values, f.offset ?? 0) as Row[]
   return {
     count: Number(total.n), in: Number(total.came), out: Number(total.went),
-    rows: rows.map((r): Transaction => ({
-      id: Number(r.id), accountId: Number(r.account_id), date: String(r.date), description: String(r.description), merchant: String(r.merchant),
-      amount: Number(r.amount), categoryId: num(r.category_id), note: text(r.note), manual: String(r.fingerprint).startsWith('manual:'),
-    })),
+    rows: rows.map(entry),
   }
 }
