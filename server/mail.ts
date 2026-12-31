@@ -1,0 +1,96 @@
+import { daysBetween } from '../shared/dates.ts'
+import { readAmount, readDate } from './importer.ts'
+
+/** One mail as plain text. A blank line ends a block, such as a table row or a paragraph. */
+export interface Mail { id: string; from: string; subject: string; date: string; text: string }
+/** What a bank's mail says. `unread` is about money but has a wording this file does not know. */
+export type Reading =
+  | { kind: 'entry'; last4: string | null; date: string; amount: number; description: string }
+  | { kind: 'bill'; last4: string | null; total: number; minimum: number | null; dueOn: string }
+  | { kind: 'unread'; last4: string | null }
+
+const RUPEES = String.raw`(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)`
+const OUT = /\b(?:spent|debited|debit of|used (?:for|at)|using your|withdrawn|charged|sent|purchase of|paid (?:to|at|from|using))\b/i
+const IN = /\b(?:credited|received|refund(?:ed)?|reversed|deposited)\b/i
+/** Mails that name an amount without any money having moved. */
+const NOT_YET = /\b(?:otp|one.?time password|verification code|declined|unsuccessful|failed|could not be|not been processed|will be (?:auto.?)?(?:debited|charged|deducted)|is due for|upcoming|scheduled for|request(?:ed|ing)? (?:for )?(?:money|payment)|pre.?approved|cashback up ?to|(?:get|win|earn) (?:up ?to|flat))\b/i
+
+/** The last four digits of the card or account that the text is about. */
+function lastFour(text: string): string | null {
+  const whole = text.match(/\b\d{4}[\s-]?[\dx*•]{4}[\s-]?[x*•]{4}[\s-]?(\d{4})\b/i)
+  if (whole) return whole[1]
+  for (const m of text.matchAll(/(?:\bcard|\baccount|\ba\/c|\bacct?|\bending)\b([^\d\n]{0,30}?)(\d{4,6})(?![\d,.]*\d)/gi)) {
+    if (!/\b(?:rs|inr|on|at|for)\b|₹/i.test(m[1])) return m[2].slice(-4)
+  }
+  return null
+}
+
+const DATES = /\b(\d{4}-\d\d-\d\d|\d{1,2}[-/. ](?:\d{1,2}|[a-z]{3,9})[-/., ]+(?:\d{4}|\d\d))\b|\b([a-z]{3,9}) (\d{1,2}),? (\d{4})\b/gi
+/** Real dates in the text, in order. */
+const datesIn = (text: string) => [...text.matchAll(DATES)].map((m) => readDate(m[1] ?? `${m[3]} ${m[2]} ${m[4]}`)).filter((d) => d !== null)
+
+const amountAfter = (text: string, label: RegExp) => {
+  const m = text.match(new RegExp(`(?:${label.source})[^\\d₹]{0,40}?(?:${RUPEES}|([\\d,]+\\.\\d\\d)\\b)`, 'i'))
+  return m ? readAmount(m[1] ?? m[2]) : null
+}
+
+function readBill(text: string, last4: string | null, on: string): Reading | null {
+  const total = amountAfter(text, /total (?:payment |amount |outstanding )?(?:amount )?due|statement balance/)
+  const after = text.match(/(?:payment due date|due date|due on|due by|pay by)(.{0,60})/is)
+  const dueOn = after && datesIn(after[1])[0]
+  if (!total || total < 0 || !dueOn || Math.abs(daysBetween(on, dueOn)) > 60) return null
+  return { kind: 'bill', last4, total, minimum: amountAfter(text, /minimum (?:payment |amount )?(?:amount )?due/), dueOn }
+}
+
+/** A name that could be a shop or a person, rather than more of the bank's own wording. */
+function tidy(name: string): string | null {
+  const clean = name.replace(/^vpa\s+/i, '').replace(/^\S+@\S+\s+(?=\S)/, '').replace(/^(\S+)@\S+$/, '$1').replace(/[(),;:\s]+$/, '').replace(/^["'(\s]+/, '').trim()
+  if (!/[a-z]/i.test(clean) || clean.length > 80) return null
+  return /^(?:your|you|the|a\/c|account|card|our|this|rs\b|inr\b|₹|any|be\b|upi transaction|transaction|\d{1,2}[:.]\d\d|\d{1,2}[-/ ](?:\d|[a-z]{3}))/i.test(clean) ? null : clean
+}
+
+function nameIn(sentence: string, whole: string, out: boolean): string | null {
+  for (const label of [/merchant(?: name)?\s*:?\s*([^\n]+)/i, /(?:transaction )?info(?:rmation)?\s*:\s*([^\n]+?)(?:\.\s|\n|\.?$)/i]) {
+    const found = whole.match(label)
+    const name = found && tidy(found[1])
+    if (name) return name
+  }
+  const credited = out && sentence.match(/[;,] ?([^;,]+?) credited\b/i)
+  if (credited && tidy(credited[1])) return tidy(credited[1])
+  const words = out ? ['towards', 'at', 'to', 'for', 'by'] : ['from', 'by', 'at', 'for', 'towards']
+  for (const word of words) {
+    for (const m of sentence.matchAll(new RegExp(`\\b${word}\\s+(.+?)(?=\\s+(?:on|dated|at \\d|via|using|with|through|ref|has|is|was|from your|to your)\\b|[.,;](?:\\s|$)|$)`, 'gi'))) {
+      const name = tidy(m[1])
+      if (name) return name
+    }
+  }
+  return null
+}
+
+/** Reads a bank's alert or bill mail. Null when it is not about money that moved or a bill. */
+export function readMail(mail: Pick<Mail, 'subject' | 'date' | 'text'>): Reading | null {
+  if (NOT_YET.test(mail.subject)) return null
+  const text = mail.text.replace(/\r/g, '').replace(/[ \t\u00a0\u200b]+/g, ' ')
+  const last4 = lastFour(text) ?? lastFour(mail.subject)
+  const bill = readBill(text, last4, mail.date)
+  if (bill) return bill
+  if (/\bstatement\b/i.test(mail.subject)) return { kind: 'unread', last4 }
+
+  // Plain text mails wrap long lines, so only a blank line or a full stop ends a sentence.
+  const sentences = text.split(/\n\s*\n/).flatMap((block) => block.replace(/\n/g, ' ').split(/(?<!\b(?:rs|no|mr|ms|mrs|dr|ltd|pvt|ref|st))[.!?]\s+(?=[A-Z])/i)).map((s) => s.trim())
+  const amount = new RegExp(RUPEES, 'i')
+  const told = sentences.find((s) => amount.test(s) && (OUT.test(s) || IN.test(s)))
+  if (told && NOT_YET.test(told)) return null
+  const labelled = told ? null : amountAfter(text, /(?:transaction )?amount/)
+  const paise = told ? readAmount(told.match(amount)![1]) : labelled
+  if (!paise) return null
+  if (!last4) return null
+  const about = told ?? `${mail.subject} ${text}`
+  const went = about.search(OUT), came = about.search(IN)
+  if (went < 0 && came < 0) return { kind: 'unread', last4 }
+  const out = went >= 0 && (came < 0 || went < came)
+  const near = [...datesIn(told ?? ''), ...datesIn(text)].find((d) => Math.abs(daysBetween(d, mail.date)) <= 7)
+  const description = nameIn(told ?? '', text, out) ?? (!out && /\bpayment\b/i.test(about) && /\bcard\b/i.test(about) ? 'PAYMENT RECEIVED' : null)
+  if (!description) return { kind: 'unread', last4 }
+  return { kind: 'entry', last4, date: near ?? mail.date, amount: out ? -paise : paise, description: description.slice(0, 200) }
+}

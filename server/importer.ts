@@ -122,6 +122,10 @@ export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallback
   const seen = new Map<string, number>()
   const insert = db.prepare(`INSERT OR IGNORE INTO transactions
     (account_id, date, description, merchant, amount, category_id, fingerprint, import_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+  const known = db.prepare('SELECT 1 FROM transactions WHERE fingerprint = ?')
+  // An entry that a mail brought is the same payment as the statement's line, which can be dated a few days later.
+  const fromMail = db.prepare(`UPDATE transactions SET fingerprint = ? WHERE id = (SELECT id FROM transactions WHERE account_id = ? AND amount = ?
+    AND fingerprint LIKE 'mail:%' AND date BETWEEN date(?, '-4 days') AND date(?, '+1 day') ORDER BY abs(julianday(date) - julianday(?)), id LIMIT 1)`)
   return atomically(db, () => {
     let added = 0
     const batch = file ? Number(db.prepare('INSERT INTO imports (name, added_on) VALUES (?, ?)').run(file, today()).lastInsertRowid) : null
@@ -149,6 +153,7 @@ export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallback
       const nth = (seen.get(base) ?? 0) + 1
       seen.set(base, nth)
       const fingerprint = createHash('sha256').update(`${base}|${nth}`).digest('hex')
+      if (!known.get(fingerprint) && fromMail.run(fingerprint, account, r.amount, r.date, r.date, r.date).changes) continue
       added += Number(insert.run(account, r.date, r.description, merchant, r.amount, category, fingerprint, batch).changes)
     }
     if (batch && !added) db.prepare('DELETE FROM imports WHERE id = ?').run(batch)

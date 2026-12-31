@@ -32,6 +32,7 @@ Open <http://localhost:4321>.
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, what is still to pay this month and what is due next. Calendar or April to March years. |
 | Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
+| Inbox | Reads the text of a bank's payment or bill mail and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. Why you took it, what was agreed, and what closing it today would cost and save. |

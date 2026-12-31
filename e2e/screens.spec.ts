@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const PAGES = { month: /\d{4}$/, year: /^\d{4}$/, transactions: 'Transactions', accounts: 'Cards and accounts', repeating: 'Repeating charges', loans: 'Loans', insurance: 'Insurance', settings: 'Settings' }
+const PAGES = { month: /\d{4}$/, year: /^\d{4}$/, transactions: 'Transactions', inbox: 'Inbox', accounts: 'Cards and accounts', repeating: 'Repeating charges', loans: 'Loans', insurance: 'Insurance', settings: 'Settings' }
 
 for (const [page, title] of Object.entries(PAGES)) {
   test(`${page} opens cleanly and fits the screen`, async ({ page: tab }) => {

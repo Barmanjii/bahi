@@ -52,10 +52,15 @@ CREATE TABLE IF NOT EXISTS policies (
   premium INTEGER NOT NULL, every TEXT NOT NULL CHECK (every IN ('month','quarter','half','year','once')),
   due_on TEXT, ends_on TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
   whose TEXT, nominee TEXT);
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY, mail_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('entry','bill','unread')),
+  state TEXT NOT NULL CHECK (state IN ('new','added','skipped')), sender TEXT NOT NULL, subject TEXT NOT NULL, received_on TEXT NOT NULL,
+  last4 TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL, date TEXT, description TEXT, amount INTEGER, minimum INTEGER, due_on TEXT,
+  transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL);
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
-export const TABLES = ['repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
+export const TABLES = ['inbox', 'repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
 /** Every template needs these, or card bills and transfers would be counted as spending. */
 const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved' }
@@ -86,10 +91,10 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 6
+export const VERSION = 7
 
 /** Tables that older backups do not have, with the version that brought them. */
-export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4 }
+export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7 }
 
 /** Columns that older files do not have yet. None can be NOT NULL, because older backups leave them out. */
 const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {

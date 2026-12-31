@@ -98,12 +98,12 @@ export function Drawn({ kind, name, last4, foot }: { kind: Account['kind']; name
 }
 
 /** Adds or changes a card, a bank account or cash, drawn above the form as it is typed. */
-export function EditAccount({ account, start = 'bank' }: { account?: Account; start?: Account['kind'] }) {
+export function EditAccount({ account, start = 'bank', last4 = '' }: { account?: Account; start?: Account['kind']; last4?: string }) {
   const { close } = useLedger()
   const act = useAct()
   const [kind, setKind] = useState(account?.kind ?? start)
   const [sure, setSure] = useState(false)
-  const [typed, setTyped] = useState({ name: account?.name ?? '', last4: account?.last4 ?? '', amount: (account?.kind === 'card' ? account.creditLimit : account?.openingBalance) ?? null })
+  const [typed, setTyped] = useState({ name: account?.name ?? '', last4: account?.last4 ?? last4, amount: (account?.kind === 'card' ? account.creditLimit : account?.openingBalance) ?? null })
   const { type, add } = ACCOUNTS[kind]
   return (
     <Dialog title={account ? account.name : kind === 'cash' ? 'Add cash' : `Add a ${type.toLowerCase()}`}

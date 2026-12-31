@@ -1,0 +1,92 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { merchantOf } from '../shared/merchant.ts'
+import type { InboxItem } from '../shared/types.ts'
+import { atomically } from './db.ts'
+import { readMail } from './mail.ts'
+import type { Mail } from './mail.ts'
+
+type Row = Record<string, unknown>
+const num = (v: unknown) => (v === null ? null : Number(v))
+const text = (v: unknown) => (v === null ? null : String(v))
+
+/** The account with these last four digits, or the one the person chose for them before. */
+function accountFor(db: DatabaseSync, last4: string | null) {
+  if (!last4) return null
+  const found = db.prepare('SELECT id FROM accounts WHERE last4 = ? ORDER BY closed, id').get(last4)
+    ?? db.prepare('SELECT account_id AS id FROM inbox WHERE last4 = ? AND account_id IS NOT NULL ORDER BY id DESC').get(last4)
+  return found ? Number(found.id) : null
+}
+
+/** Reads mails into the inbox. Only what was found is kept, never the mail itself, and a mail read before is left alone. */
+export function takeMails(db: DatabaseSync, mails: Mail[]) {
+  const known = db.prepare('SELECT 1 FROM inbox WHERE mail_id = ?')
+  const add = db.prepare(`INSERT INTO inbox (mail_id, kind, state, sender, subject, received_on, last4, account_id, date, description, amount, minimum, due_on)
+    VALUES (?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  return atomically(db, () => {
+    let found = 0
+    for (const mail of mails) {
+      const r = known.get(mail.id) ? null : readMail(mail)
+      if (!r) continue
+      const entry = r.kind === 'entry' ? r : null, bill = r.kind === 'bill' ? r : null
+      add.run(mail.id, r.kind, mail.from.slice(0, 200), mail.subject.slice(0, 200), mail.date, r.last4, accountFor(db, r.last4),
+        entry?.date ?? null, entry?.description ?? null, entry?.amount ?? bill?.total ?? null, bill?.minimum ?? null, bill?.dueOn ?? null)
+      found++
+    }
+    return { found }
+  })
+}
+
+/** What is waiting to be checked, with a guess at the category and whether a statement already brought it. */
+export function inbox(db: DatabaseSync): InboxItem[] {
+  const sorted = db.prepare(`SELECT coalesce((SELECT category_id FROM rules WHERE merchant = ?),
+    (SELECT category_id FROM transactions WHERE merchant = ? AND category_id IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1)) AS id`)
+  const cardBills = num(db.prepare("SELECT id FROM categories WHERE name = 'Card bills'").get()?.id ?? null)
+  const same = db.prepare(`SELECT id FROM transactions WHERE account_id = ? AND amount = ? AND date BETWEEN date(?, '-1 day') AND date(?, '+4 days')
+    AND id NOT IN (SELECT transaction_id FROM inbox WHERE transaction_id IS NOT NULL) ORDER BY abs(julianday(date) - julianday(?)), id`)
+  const billed = db.prepare('SELECT id FROM bills WHERE account_id = ? AND due_date = ?')
+  const taken = new Set<number>()
+  return (db.prepare("SELECT * FROM inbox WHERE state = 'new' ORDER BY coalesce(date, received_on) DESC, id DESC").all() as Row[]).map((r) => {
+    const who = r.description === null ? null : merchantOf(String(r.description)), account = num(r.account_id) ?? accountFor(db, text(r.last4))
+    let have: number | null = null
+    if (account !== null && r.kind === 'entry') {
+      const day = String(r.date)
+      have = (same.all(account, Number(r.amount), day, day, day) as Row[]).map((t) => Number(t.id)).find((t) => !taken.has(t)) ?? null
+      if (have) taken.add(have)
+    } else if (account !== null && r.kind === 'bill') have = num(billed.get(account, String(r.due_on))?.id ?? null)
+    return {
+      id: Number(r.id), kind: r.kind as InboxItem['kind'], sender: String(r.sender), subject: String(r.subject), receivedOn: String(r.received_on),
+      last4: text(r.last4), accountId: account, date: text(r.date), who, description: text(r.description), amount: num(r.amount),
+      minimum: num(r.minimum), dueOn: text(r.due_on), have,
+      categoryId: who === null ? null : num(sorted.get(who, who)!.id) ?? (r.description === 'PAYMENT RECEIVED' ? cardBills : null),
+    }
+  })
+}
+
+/** Writes the chosen mails into the book. One that is already there is only tied to its entry, unless `again` says it is a different payment. */
+export function addFromInbox(db: DatabaseSync, chosen: { id: number; categoryId: number | null; again: boolean }[]) {
+  const waiting = new Map(inbox(db).map((i) => [i.id, i]))
+  const mailId = db.prepare('SELECT mail_id FROM inbox WHERE id = ?')
+  const entry = db.prepare('INSERT INTO transactions (account_id, date, description, merchant, amount, category_id, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const bill = db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum) VALUES (?, ?, ?, ?, ?)')
+  const done = db.prepare("UPDATE inbox SET state = 'added', transaction_id = ? WHERE id = ?")
+  return atomically(db, () => {
+    let added = 0
+    for (const { id, categoryId, again } of chosen) {
+      const i = waiting.get(id)
+      if (!i || i.accountId === null || i.kind === 'unread') continue
+      if (i.have !== null && !again) { done.run(i.kind === 'entry' ? i.have : null, id); continue }
+      if (i.kind === 'bill') { bill.run(i.accountId, i.receivedOn, i.dueOn, i.amount, i.minimum); done.run(null, id) }
+      else done.run(Number(entry.run(i.accountId, i.date, i.description, i.who, i.amount, categoryId, `mail:${mailId.get(id)!.mail_id}`).lastInsertRowid), id)
+      added++
+    }
+    return { added }
+  })
+}
+
+/** Remembers which account some last four digits belong to, for the mails waiting now and the ones to come. */
+export function chooseAccount(db: DatabaseSync, last4: string, account: number) {
+  atomically(db, () => {
+    db.prepare('UPDATE accounts SET last4 = ? WHERE id = ? AND last4 IS NULL').run(last4, account)
+    db.prepare("UPDATE inbox SET account_id = ? WHERE last4 = ? AND state = 'new'").run(account, last4)
+  })
+}

@@ -111,7 +111,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), loans: loans(db), imports: imports(db), today: today(), demo, months }
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), loans: loans(db), imports: imports(db), today: today(), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), months }
 }
 
 /** Totals by category for a range of dates. */

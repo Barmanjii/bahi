@@ -249,3 +249,30 @@ test('a repeating charge can be moved to another group', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'See its entries' }).click()
   await expect(page.getByLabel('Search')).toHaveValue('Spotify')
 })
+
+test('payments found in mails can be sorted, added and skipped', async ({ page }) => {
+  await page.goto('/#/inbox')
+  const row = (name: string) => page.locator('.inbox li').filter({ hasText: name })
+  await page.getByLabel('Category for Chai Point').selectOption({ label: 'Groceries' })
+  await row('Chai Point').getByRole('button', { name: 'Add' }).click()
+  await expect(row('Chai Point')).toHaveCount(0)
+  await row('Biryani House').getByRole('button', { name: 'Skip' }).click()
+  await expect(row('Biryani House')).toHaveCount(0)
+  await page.getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
+  await expect(page.getByLabel('Category for City Metro')).toBeVisible()
+
+  await page.goto('/#/transactions?q=Chai Point')
+  await expect(page.locator('.entries li').first()).toContainText('Groceries')
+  await expect(page.locator('.entries li').first()).toContainText('60')
+})
+
+test('the text of a mail can be pasted', async ({ page }) => {
+  await page.goto('/#/inbox')
+  await page.getByRole('button', { name: 'Paste a mail' }).click()
+  await page.getByLabel("The bank's mail").fill('Hello there.')
+  await dialog(page).getByRole('button', { name: 'Read it' }).click()
+  await expect(dialog(page)).toContainText('No new payment or bill was found')
+  await page.getByLabel("The bank's mail").fill('Rs 77.00 spent on your card ending 7702 at CORNER BAKERY. Thank you.')
+  await dialog(page).getByRole('button', { name: 'Read it' }).click()
+  await expect(page.locator('.inbox li').filter({ hasText: 'Corner Bakery' })).toContainText('77')
+})
