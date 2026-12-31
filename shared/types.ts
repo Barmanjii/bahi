@@ -1,3 +1,4 @@
+import type { Group } from './repeating.ts'
 /** Shapes passed between the server and the web app. Money is always paise. */
 
 export type AccountKind = 'bank' | 'card' | 'cash'
@@ -82,6 +83,8 @@ export interface YearView {
 export interface AppRow {
   merchant: string; accountId: number; categoryId: number | null; every: 'week' | 'month' | 'year'
   usual: number; last: string; next: string; change: number; active: boolean; paidThisYear: number
+  /** Guessed from the name and category, unless a person chose it. */
+  group: Group
 }
 export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; months: string[] }
 export interface ImportPreview {

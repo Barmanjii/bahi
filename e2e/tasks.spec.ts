@@ -224,3 +224,17 @@ test('transactions are grouped by day, newest first, and open from anywhere on t
   await page.locator('.entries li .sticker').first().click()
   await expect(dialog(page)).toBeVisible()
 })
+
+test('a repeating charge can be moved to another group', async ({ page }) => {
+  await open(page, 'repeating')
+  const group = (title: string) => page.locator('.app-group', { has: page.getByRole('heading', { name: title }) })
+  await group('Subscriptions').getByRole('button', { name: /Spotify/ }).click()
+  await dialog(page).getByRole('button', { name: 'Bill', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
+  await expect(group('Bills')).toContainText('Spotify')
+  await expect(group('Subscriptions')).not.toContainText('Spotify')
+  await group('Bills').getByRole('button', { name: /Spotify/ }).click()
+  await dialog(page).getByRole('button', { name: 'Subscription', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'See its entries' }).click()
+  await expect(page.getByLabel('Search')).toHaveValue('Spotify')
+})

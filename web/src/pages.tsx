@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
-import type { Account, AppRow, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import type { Account, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
 import { AddPayment, EditAccount, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
@@ -287,45 +287,6 @@ export function TransactionsPage({ route }: { route: Route }) {
         <Feed rows={rows} whole={rows.length === data.count} quiet={!now.account && !now.category && !now.q} />
         {rows.length < data.count && <p className="more"><button onClick={async () => setMore([...more, ...(await api<{ rows: Transaction[] }>(`${path}&offset=${rows.length}`)).rows])}>Show more</button></p>}
       </>}
-    </>
-  )
-}
-
-/** The map of which app charges which card or account. */
-export function AppsPage() {
-  const { setup, version } = useLedger()
-  const threaded = useThreadStyle()
-  const { data, error } = useData<AppRow[]>('apps', version)
-  if (error) return <Problem text={error} />
-  if (!data) return null
-  const active = data.filter((a) => a.active), stopped = data.filter((a) => !a.active)
-  const monthly = (rows: AppRow[]) => rows.reduce((s, a) => s + (a.every === 'month' ? a.usual : a.every === 'year' ? a.usual / 12 : (a.usual * 52) / 12), 0)
-  const groups = setup.accounts.map((a) => ({ account: a, rows: active.filter((r) => r.accountId === a.id) })).filter((g) => g.rows.length)
-  return (
-    <>
-      <PageHead title="Repeating charges" tools={!threaded && active.length > 0 && <p className="head-note">About <b>{rupees(monthly(active))}</b> a month</p>}
-        label="About this much every month" figure={active.length ? Math.round(monthly(active)) : null} facts={active.length ? [['Charges', String(active.length)], ['In a year', rupees(Math.round(monthly(active) * 12))]] : []} />
-      {data.length === 0 && <Empty title="No repeating charges found yet"><p>Three monthly payments to the same app, at about the same price, are enough to show up here.</p></Empty>}
-      <div className="app-map">
-        {groups.map(({ account, rows }) => (
-          <section key={account.id} className="app-group">
-            <h2><span>{account.name}</span><small>{rupees(monthly(rows))} a month</small></h2>
-            <ul>{rows.map((r) => (
-              <li key={r.merchant}><button className="app" onClick={() => go('transactions', { account: r.accountId, q: r.merchant })}>
-                <span className="app-name">{r.merchant}<small>{r.next < setup.today ? 'Was expected' : 'Next'} around {day(r.next, setup.today)}</small></span>
-                <span className="app-cost"><Money paise={r.usual} /><small>a {r.every}</small></span>
-                {Math.abs(r.change) >= r.usual * 0.05 && <span className={r.change > 0 ? 'moved-up' : 'moved-down'}>{r.change > 0 ? 'Went up' : 'Went down'} by {rupees(Math.abs(r.change))} on {day(r.last, setup.today)}</span>}
-              </button></li>
-            ))}</ul>
-          </section>
-        ))}
-      </div>
-      {stopped.length > 0 && (
-        <details className="block"><summary>Stopped charging ({stopped.length})</summary>
-          <div className="scroll"><table className="sheet"><tbody>{stopped.map((r) => <tr key={`${r.accountId}${r.merchant}`}><td>{r.merchant}</td><td>{setup.accounts.find((a) => a.id === r.accountId)?.name}</td><td className="right"><Money paise={r.usual} /> a {r.every}</td><td className="right">Last on {day(r.last, setup.today)}</td></tr>)}</tbody></table></div>
-        </details>
-      )}
-      <p className="hint block">Worked out from payments already made. A new autopay shows up after it has charged a few times.</p>
     </>
   )
 }
