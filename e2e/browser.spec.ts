@@ -25,7 +25,7 @@ test('the demo without a server works, keeps changes in the browser, and can sta
 
   await page.getByRole('button', { name: 'Start again' }).click()
   await page.goto('/#/transactions')
-  await expect(page.locator('.entries tbody tr').first()).toBeVisible()
+  await expect(page.locator('.entries li').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Bus pass' })).toHaveCount(0)
   expect(outside).toEqual([])
   expect(problems).toEqual([])

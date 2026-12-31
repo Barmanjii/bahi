@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
 import { emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
+import { emojiFor } from '../shared/emoji.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
 import { readAmount, readDate, readStatement } from '../server/importer.ts'
@@ -95,4 +96,16 @@ test('a card year runs from fee to fee', () => {
   assert.deepEqual(cardYear('2027-01-15', '2026-12-30'), { from: '2026-01-15', to: '2027-01-14' })
   assert.deepEqual(cardYear('2024-02-29', '2026-02-28'), { from: '2026-02-28', to: '2027-02-27' })
   assert.deepEqual(cardYear(null, '2026-12-30'), { from: '2026-01-01', to: '2026-12-31' })
+})
+
+test('an entry gets a picture from who was paid, then its category, then how it counts', () => {
+  assert.equal(emojiFor('Netflix', 'Subscriptions', 'spend', -100), '🍿')
+  assert.equal(emojiFor('Sharma Kirana', null, null, -100), '🛒')
+  assert.equal(emojiFor('Corner Place', 'Eating out', 'spend', -100), '🍽️')
+  assert.equal(emojiFor('Corner Place', 'Rent', 'spend', -100), '🏠')
+  assert.equal(emojiFor('Someone', null, null, 100), '💰')
+  assert.equal(emojiFor('Someone', null, null, -100), '💸')
+  // Short words inside longer ones do not count.
+  assert.equal(emojiFor('Current Traders', null, null, -100), '💸')
+  assert.equal(emojiFor('Steamed Catering', null, null, -100), '💸')
 })

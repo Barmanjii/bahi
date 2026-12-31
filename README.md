@@ -31,7 +31,7 @@ Open <http://localhost:4321>.
 | Area | Details |
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, what is still to pay this month and what is due next. Calendar or April to March years. |
-| Transactions | Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
+| Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Recurring charges | Detected from transactions, with frequency, account and price changes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. |

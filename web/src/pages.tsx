@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
 import { loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Account, AppRow, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddPayment, EditAccount, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { AddPayment, EditAccount, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { Feed } from './feed.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, LoansThread, MonthThread } from './thread.tsx'
@@ -247,7 +248,7 @@ export function AccountsPage() {
 }
 
 export function TransactionsPage({ route }: { route: Route }) {
-  const { setup, version, open } = useLedger()
+  const { setup, version } = useLedger()
   const p = route.params
   const now = { month: p.get('month') ?? '', account: p.get('account') ?? '', category: p.get('category') ?? '', q: p.get('q') ?? '' }
   const [q, setQ] = useState(now.q)
@@ -264,7 +265,6 @@ export function TransactionsPage({ route }: { route: Route }) {
     return () => removeEventListener('keydown', press)
   }, [])
   const rows = [...(data?.rows ?? []), ...more]
-  const names = useMemo(() => ({ account: new Map(setup.accounts.map((a) => [a.id, a.name])), category: new Map(setup.categories.map((c) => [c.id, c.name])) }), [setup])
   const years = [...new Set(setup.months.map((m) => m.slice(0, 4)))].reverse()
   const filtered = now.month || now.account || now.category || now.q
   return (
@@ -284,18 +284,7 @@ export function TransactionsPage({ route }: { route: Route }) {
       {data && data.count === 0 && <Empty title={filtered ? 'Nothing matches' : 'No entries yet'}><p>{filtered ? 'Try a shorter search or clear the filters.' : 'Add a statement or an entry to begin.'}</p></Empty>}
       {data && data.count > 0 && <>
         <p className="sum-line">{data.count.toLocaleString('en-IN')} {data.count === 1 ? 'entry' : 'entries'}, <Money paise={data.in} /> in and <Money paise={data.out} /> out{!now.account && !now.category && ', with moves between your own accounts'}</p>
-        <table className="sheet entries">
-          <thead><tr><th>Date</th><th>Paid to or from</th><th>Category</th><th>Account</th><th className="right">Amount</th></tr></thead>
-          <tbody>{rows.map((r) => (
-            <tr key={r.id} onClick={() => open(<EditEntry entry={r} />)}>
-              <td className="date">{day(r.date, setup.today)}</td>
-              <td className="who"><button className="bare">{r.merchant}</button><small>{r.note ?? r.description}</small></td>
-              <td className={r.categoryId ? 'cat' : 'cat unsorted'}>{r.categoryId ? names.category.get(r.categoryId) : 'Not sorted yet'}</td>
-              <td className="acc">{names.account.get(r.accountId)}</td>
-              <td className={r.amount > 0 ? 'right amt plus' : 'right amt'}><Money paise={r.amount} exact sign /></td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <Feed rows={rows} whole={rows.length === data.count} quiet={!now.account && !now.category && !now.q} />
         {rows.length < data.count && <p className="more"><button onClick={async () => setMore([...more, ...(await api<{ rows: Transaction[] }>(`${path}&offset=${rows.length}`)).rows])}>Show more</button></p>}
       </>}
     </>

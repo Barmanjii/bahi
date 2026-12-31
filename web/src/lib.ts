@@ -32,6 +32,9 @@ const utc = (d: string) => new Date(`${d.length === 7 ? `${d}-01` : d}T00:00:00Z
 
 export const monthName = (m: string) => long.format(utc(m))
 export const monthShort = (m: string) => brief.format(utc(m)).slice(0, 3)
+const short7 = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' })
+/** Mon, Tue and so on. */
+export const weekday = (d: string) => short7.format(utc(d))
 /** 5 Dec, with the year only when it is not the current one. */
 export function day(d: string, now: string): string {
   return `${Number(d.slice(8))} ${monthShort(d.slice(0, 7))}${d.slice(0, 4) === now.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`
