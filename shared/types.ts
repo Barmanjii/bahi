@@ -16,7 +16,11 @@ export interface Account {
   count: number; first: string | null; lastDate: string | null
   sinceBill: number | null
 }
-export interface Category { id: number; name: string; kind: CategoryKind; monthlyLimit: number | null; count: number }
+export interface Category {
+  id: number; name: string; kind: CategoryKind; monthlyLimit: number | null; count: number
+  /** Income that comes in the last week of a month and is meant for the next one. */
+  early: boolean
+}
 export interface Transaction {
   id: number; accountId: number; date: string; description: string; merchant: string
   amount: number; categoryId: number | null; note: string | null

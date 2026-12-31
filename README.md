@@ -112,6 +112,7 @@ Phone,30000,0,5000,6,2026-10-12,Gold card,New phone
 - Card bill payments and transfers between your own accounts are not spending.
 - Borrowed money and withdrawn investments are not income.
 - A card bill paid without that card's statement loaded is reported as missing spending.
+- A salary paid at the end of a month can count in the next one. Turn it on for its category under **Settings**. Dates and balances stay as they are.
 - Balances are blank until an opening balance is set.
 - EMIs due up to today are treated as paid.
 

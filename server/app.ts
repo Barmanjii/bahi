@@ -176,13 +176,13 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.delete('/api/card_points/:id/uses', (c) => { run('DELETE FROM card_uses WHERE id = (SELECT max(id) FROM card_uses WHERE point_id = ?)', idOf(c)); return c.json({ ok: true }) })
 
   const categoryFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'kind', ['income', 'spend', 'loan', 'invest', 'moved'], 'How it counts'),
-    maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit'))] as const
+    maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit')), b.early === true ? 1 : null] as const
   app.post('/api/categories', async (c) => {
-    db.prepare('INSERT INTO categories (name, kind, monthly_limit) VALUES (?, ?, ?)').run(...categoryFields(await readBody(c)))
+    db.prepare('INSERT INTO categories (name, kind, monthly_limit, early) VALUES (?, ?, ?, ?)').run(...categoryFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/categories/:id', async (c) => {
-    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ? WHERE id = ?', ...categoryFields(await readBody(c)), idOf(c))
+    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ?, early = ? WHERE id = ?', ...categoryFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.post('/api/categories/:id/merge', async (c) => {
