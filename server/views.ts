@@ -85,6 +85,7 @@ export function loans(db: DatabaseSync): Loan[] {
   return (db.prepare('SELECT * FROM loans ORDER BY id').all() as Row[]).map((l) => ({
     id: Number(l.id), name: String(l.name), direction: l.direction as Loan['direction'], principal: Number(l.principal),
     rate: Number(l.rate), emi: num(l.emi), firstDue: String(l.first_due), accountId: num(l.account_id),
+    why: text(l.why), rateType: text(l.rate_type) as Loan['rateType'], terms: text(l.terms), closeFee: num(l.close_fee), closeAfter: num(l.close_after),
     payments: (payments.all(Number(l.id)) as Row[]).map((p) => ({ id: Number(p.id), date: String(p.date), amount: Number(p.amount) })),
   }))
 }

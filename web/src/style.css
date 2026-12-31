@@ -48,7 +48,7 @@ small { font-size: 14px; color: var(--ink-2); }
 :focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
 main:focus { outline: none; }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { display: inline-block; min-height: 36px; padding: 5px 14px; border: 1px solid var(--crease); border-radius: 6px; background: var(--page); cursor: pointer; text-decoration: none; font-weight: 500; }
 button:hover { background: var(--press); }
 button:disabled { opacity: .45; cursor: default; }
@@ -249,7 +249,7 @@ dt { color: var(--ink-2); }
 /* Loans */
 .loans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 24px; align-items: start; margin-bottom: 12px; }
 .loan { background: var(--page); border-radius: 3px; box-shadow: var(--shadow); padding: 22px 26px; }
-.loan header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--ink-2); }
+.loan header { display: flex; align-items: center; gap: 12px; color: var(--ink-2); } .loan header > span:last-child { margin-left: auto; text-align: right; } .loan header h2, .loan header p { overflow-wrap: anywhere; }
 .loan header h2 { color: var(--pen); }
 .loan-left { margin-top: 6px; color: var(--ink-2); }
 .loan-left .money { font-size: 34px; font-weight: 700; color: var(--ink); line-height: 1.2; }
@@ -261,6 +261,9 @@ dt { color: var(--ink-2); }
 .extra { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--crease); }
 .extra input { width: 100%; accent-color: var(--action); }
 .loan details { margin-top: 14px; }
+.close-early > p { margin-top: 8px; } .sum { margin-top: 8px; } .sum div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--crease); } .sum dd { font-weight: 600; }
+.agreed { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
+.form-part { padding-top: 14px; border-top: 1px solid var(--crease); }
 .simple li { display: flex; gap: 16px; padding: 4px 0; align-items: baseline; }
 .simple li > span:not(.money) { color: var(--ink-2); }
 
@@ -296,6 +299,7 @@ path.in { fill: var(--in); } path.out { fill: var(--out); }
 
 /* Forms and dialogs */
 input:not([type=checkbox], [type=radio], [type=range], [type=file]), select { min-height: 42px; width: 100%; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--ink) 48%, var(--page)); border-radius: 6px; background: var(--page); }
+textarea { display: block; width: 100%; padding: 8px 12px; border: 0; border-bottom: 2px solid color-mix(in srgb, var(--pen) 55%, var(--page)); border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--desk) 55%, var(--page)); color: var(--pen); font: 400 18px/1.4 var(--hand); resize: vertical; }
 .filters select { width: auto; }
 ::placeholder { color: var(--ink-2); opacity: 1; }
 dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 14px; background: var(--page); color: var(--ink); box-shadow: 0 0 0 1px rgb(0 0 0 / .2), 0 40px 90px -10px rgb(0 0 0 / .6); scroll-padding: 72px 0 84px; overscroll-behavior: contain; }

@@ -96,11 +96,12 @@ export function fillDemo(db: DatabaseSync) {
   policy.run('vehicle', 'Scooter policy', 'Blue scooter', 'Banyan General', 'SAMPLE-4417', '1800 000 0001', 'Own damage and third party. Does not cover the battery.', 7200000, 184000, 'year', addDays(now, 18), null, cardId(gold))
   policy.run('health', 'Family health policy', 'Me and Ma', 'Peepal Health', 'SAMPLE-9023', '1800 000 0002', 'Room rent up to ₹5,000 a day. Knee surgery only after two years.', 100000000, 1465000, 'year', addMonthsToDate(now, 5), null, cardId(bank))
   policy.run('life', 'Term plan', 'Me', 'Banyan Life', 'SAMPLE-1180', null, 'Ma is the nominee.', 1000000000, 312000, 'quarter', addDays(now, 40), addMonthsToDate(now, 360), cardId(bank))
-  const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   const start = `${addMonths(now.slice(0, 7), -14)}-05`
-  loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank))
-  loan.run('Laptop EMI', 'borrowed', 2399000, 0, 266600, `${addMonths(now.slice(0, 7), -3)}-12`, cardId(gold))
-  const friend = loan.run('Rohan, bike repair', 'lent', 1500000, 0, null, addMonthsToDate(now, -4), null).lastInsertRowid
+  loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank),
+    'Moving house and new furniture', 'fixed', 4, 12, 'Part payments once a year, up to a quarter of what is left. ₹500 for an EMI that bounces.')
+  loan.run('Laptop EMI', 'borrowed', 2399000, 0, 266600, `${addMonths(now.slice(0, 7), -3)}-12`, cardId(gold), 'Laptop for work', null, null, null, 'The shop pays the interest. Closing early does not bring any money back.')
+  const friend = loan.run('Rohan', 'lent', 1500000, 0, null, addMonthsToDate(now, -4), null, 'Bike repair after the rains', null, null, null, 'Pays back when the next project is done.').lastInsertRowid
   db.prepare('INSERT INTO loan_payments (loan_id, date, amount) VALUES (?, ?, ?)').run(friend, addDays(now, -31), 500000)
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
-import { emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
+import { closeEarly, emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
 import { emojiFor } from '../shared/emoji.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
@@ -108,4 +108,18 @@ test('an entry gets a picture from who was paid, then its category, then how it 
   // Short words inside longer ones do not count.
   assert.equal(emojiFor('Current Traders', null, null, -100), '💸')
   assert.equal(emojiFor('Steamed Catering', null, null, -100), '💸')
+})
+
+test('closing a loan early adds the days of interest and the charge, and waits when it must', () => {
+  const loan = { principal: 12000000, rate: 12, emi: emiFor(12000000, 12, 12), firstDue: '2026-01-05', closeFee: 2, closeAfter: null as number | null }
+  const rows = schedule(loan), c = closeEarly(loan, [], '2026-06-15')!
+  assert.equal(c.left, leftOn(loan, [], rows, '2026-06-15'))
+  assert.equal(c.interest, Math.round((c.left * 12 * 10) / 36500), 'ten days since the EMI on the 5th')
+  assert.equal(c.fee, Math.round(c.left * 0.02))
+  assert.equal(c.total, c.left + c.interest + c.fee)
+  assert.equal(c.saves, rows.filter((r) => r.date > '2026-06-15').reduce((s, r) => s + r.interest, 0) - c.interest - c.fee)
+  assert.ok(closeEarly({ ...loan, closeFee: 50 }, [], '2026-06-15')!.saves < 0)
+  assert.deepEqual((({ on, wait, interest }) => [on, wait, interest])(closeEarly({ ...loan, closeAfter: 9 }, [], '2026-06-15')!), ['2026-09-05', true, 0])
+  assert.equal(closeEarly({ ...loan, closeAfter: 12 }, [], '2026-06-15'), null)
+  assert.equal(closeEarly(loan, [], '2027-06-15'), null, 'already over')
 })

@@ -1,4 +1,4 @@
-import { addMonthsToDate } from './dates.ts'
+import { addMonthsToDate, daysBetween } from './dates.ts'
 
 /** The parts of a loan that decide its schedule. Money is in paise. */
 export interface LoanTerms {
@@ -95,4 +95,20 @@ export function payExtra(loan: LoanTerms, extras: ExtraPayment[], from: string, 
     interestSaved: interest(before) - interest(after),
     endsOn: after.at(-1)?.date ?? null,
   }
+}
+
+/** What it takes to close a loan early, on the first day the lender allows it from a date on. */
+export function closeEarly(loan: LoanTerms & { closeFee: number | null; closeAfter: number | null }, extras: ExtraPayment[], from: string) {
+  const rows = schedule(loan, extras)
+  const allowed = loan.closeAfter ? rows[loan.closeAfter - 1]?.date : undefined
+  // Fewer EMIs in all than must be paid first, so there is nothing left to close.
+  if (!rows.length || (loan.closeAfter && !allowed)) return null
+  const on = allowed && allowed > from ? allowed : from
+  const left = leftOn(loan, extras, rows, on), ahead = rows.filter((r) => r.date > on)
+  if (left <= 0 || !ahead.length) return null
+  const lastDue = rows.findLast((r) => r.date <= on)?.date ?? addMonthsToDate(loan.firstDue, -1)
+  // Interest runs by the day between EMIs, and never past what the next EMI would have taken.
+  const interest = Math.min(ahead[0].interest, Math.max(0, Math.round((left * loan.rate * daysBetween(lastDue, on)) / 36500)))
+  const fee = Math.round((left * (loan.closeFee ?? 0)) / 100)
+  return { on, wait: on !== from, left, interest, fee, total: left + interest + fee, saves: ahead.reduce((s, r) => s + r.interest, 0) - interest - fee }
 }

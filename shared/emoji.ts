@@ -8,6 +8,7 @@ const RULES: [string, string][] = [
   ['petrol|fuel|bpcl|hpcl|indian ?oil|pump\\b', '⛽'], ['uber|ola\\b|rapido|taxi|cab\\b', '🚕'], ['irctc|trains?\\b|metro|rail', '🚆'], ['flight|indigo|air india|makemytrip|airport', '✈️'], ['hotel|oyo|airbnb', '🏨'], ['bus\\b', '🚌'],
   ['electric|power|bescom', '💡'], ['broadband|airtel|jio\\b|wi-?fi|phone|mobile|recharge', '📶'], ['gas\\b|cylinder', '🔥'], ['water', '💧'],
   ['chatgpt|claude|openai|github|google|icloud|cloud', '☁️'], ['gam(?:e|es|ing)\\b|steam\\b|playstation|xbox', '🎮'], ['books?\\b|kindle|stationer|paper', '📚'],
+  ['laptop|computer', '💻'], ['bike|scooter|car\\b|vehicle', '🛵'], ['wedding|marriage', '💍'],
   ['school|college|course|tuition|education|fees\\b', '🎓'], ['flower|garland|nursery|plant', '🌼'], ['pet\\b|vet\\b|dog\\b|cat\\b', '🐾'], ['gift', '🎁'], ['donat|temple|charity', '🙏'], ['insur|policy|premium', '🛡️'],
   ['amazon|flipkart', '📦'], ['myntra|ajio|cloth|fashion', '👕'], ['zomato|swiggy|eating|restaurant|food|lunch|dinner', '🍽️'],
   ['groc|kirana|basket|bigbasket|mart\\b|zepto|blinkit|instamart', '🛒'], ['salary|wages|payroll', '💼'], ['refund|cashback', '↩️'], ['interest|dividend', '🌱'], ['sip\\b|fund|invest|zerodha|groww|stock', '📈'], ['emi\\b|loan', '🏦'], ['card bill|cred\\b|payment received', '💳'],

@@ -135,6 +135,9 @@ test('a loan can be corrected, and nonsense interest is refused', async () => {
   await call('PUT', '/api/loans/1', { ...loan, name: 'Other bank', emi: 200000 })
   assert.deepEqual((({ name, emi }) => [name, emi])((await call('GET', '/api/setup')).json.loans[0]), ['Other bank', 200000])
   assert.equal((await call('POST', '/api/loans', { ...loan, rate: 'lots' })).status, 400)
+  await call('PUT', '/api/loans/1', { ...loan, why: 'New roof', rateType: 'floating', closeFee: '0', closeAfter: 6, terms: 'Part payments are free.' })
+  assert.deepEqual((({ why, rateType, closeFee, closeAfter, terms }) => [why, rateType, closeFee, closeAfter, terms])((await call('GET', '/api/setup')).json.loans[0]), ['New roof', 'floating', 0, 6, 'Part payments are free.'])
+  assert.equal((await call('PUT', '/api/loans/1', { ...loan, closeFee: '200' })).status, 400)
 })
 
 test('a statement can be taken out again', async () => {
@@ -238,11 +241,12 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 4)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 5)
+  assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })
 

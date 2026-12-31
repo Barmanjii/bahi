@@ -210,15 +210,19 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     if (months && months > 600) throw bad('The number of months can be up to 600.')
     const emi = maybe(b, 'emi', () => read.positive(b, 'emi', 'The EMI')) ?? (months ? emiFor(principal, rate, months) : null)
     if (rate > 0 && !emi) throw bad('Enter the EMI or the number of months.')
+    const closeFee = maybe(b, 'closeFee', () => Number(b.closeFee))
+    if (closeFee !== null && !(closeFee >= 0 && closeFee <= 100)) throw bad('The charge to close early must be between 0 and 100 percent.')
     return [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'direction', ['borrowed', 'lent'], 'The direction'), principal, rate, emi,
-      read.date(b, 'firstDue', 'The loan'), maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account'))] as const
+      read.date(b, 'firstDue', 'The loan'), maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account')),
+      maybe(b, 'why', () => read.text(b, 'why', 'What it was for', 200)), maybe(b, 'rateType', () => read.oneOf(b, 'rateType', ['fixed', 'floating'], 'The kind of interest')), closeFee,
+      maybe(b, 'closeAfter', () => read.positive(b, 'closeAfter', 'The number of EMIs')), maybe(b, 'terms', () => read.text(b, 'terms', 'What was agreed', 1000))] as const
   }
   app.post('/api/loans', async (c) => {
-    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...loanFields(await readBody(c)))
+    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...loanFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/loans/:id', async (c) => {
-    run('UPDATE loans SET name = ?, direction = ?, principal = ?, rate = ?, emi = ?, first_due = ?, account_id = ? WHERE id = ?', ...loanFields(await readBody(c)), idOf(c))
+    run('UPDATE loans SET name = ?, direction = ?, principal = ?, rate = ?, emi = ?, first_due = ?, account_id = ?, why = ?, rate_type = ?, close_fee = ?, close_after = ?, terms = ? WHERE id = ?', ...loanFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.delete('/api/loans/:id', (c) => { run('DELETE FROM loans WHERE id = ?', idOf(c)); return c.json({ ok: true }) })

@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS bills (
 CREATE TABLE IF NOT EXISTS loans (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('borrowed','lent')),
   principal INTEGER NOT NULL, rate REAL NOT NULL DEFAULT 0, emi INTEGER, first_due TEXT NOT NULL,
-  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL);
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  why TEXT, rate_type TEXT, close_fee REAL, close_after INTEGER, terms TEXT);
 CREATE TABLE IF NOT EXISTS loan_payments (
   id INTEGER PRIMARY KEY, loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
   date TEXT NOT NULL, amount INTEGER NOT NULL);
@@ -84,10 +85,15 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 4
+export const VERSION = 5
 
 /** Tables that older backups do not have, with the version that brought them. */
 export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4 }
+
+/** Columns that older files do not have yet. None can be NOT NULL, because older backups leave them out. */
+const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
+  loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
+}
 
 /** Opens a book, creating it with a template's categories when it is new. */
 export function openLedger(path: string, template: Template = 'personal'): DatabaseSync {
@@ -97,6 +103,12 @@ export function openLedger(path: string, template: Template = 'personal'): Datab
   const found = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (found > VERSION) throw new Error('This ledger was made by a newer version of the app. Update the app to open it.')
   db.exec(SCHEMA)
+  if (found && found < VERSION) {
+    for (const [table, columns] of Object.entries(NEW_COLUMNS)) {
+      const have = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => String(c.name))
+      for (const column of columns) if (!have.includes(column.split(' ')[0])) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`)
+    }
+  }
   db.exec(`PRAGMA user_version = ${VERSION}`)
   if (!readSetting(db, 'template')) {
     writeSetting(db, 'template', template)

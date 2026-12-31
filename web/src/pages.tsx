@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
-import { loanStatus, payExtra } from '../../shared/loan.ts'
-import type { Account, Due, Line, Loan, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import { loanStatus } from '../../shared/loan.ts'
+import type { Account, Due, Line, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
-import { AddPayment, EditAccount, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
+import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
-import { Leaf, LoansThread, MonthThread } from './thread.tsx'
+import { Leaf, MonthThread } from './thread.tsx'
 import { CategoryOptions, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 /** Back and forward through months, also with the arrow keys. */
@@ -174,7 +174,7 @@ function Start() {
 }
 
 /** What is held against what is owed, using only numbers the app actually has. */
-function useStanding() {
+export function useStanding() {
   const { setup } = useLedger()
   const open = setup.accounts.filter((a) => !a.closed)
   const banks = open.filter((a) => a.kind !== 'card'), known = banks.filter((a) => a.balance !== null)
@@ -287,68 +287,6 @@ export function TransactionsPage({ route }: { route: Route }) {
         <Feed rows={rows} whole={rows.length === data.count} quiet={!now.account && !now.category && !now.q} />
         {rows.length < data.count && <p className="more"><button onClick={async () => setMore([...more, ...(await api<{ rows: Transaction[] }>(`${path}&offset=${rows.length}`)).rows])}>Show more</button></p>}
       </>}
-    </>
-  )
-}
-
-function LoanCard({ loan }: { loan: Loan }) {
-  const { setup, open } = useLedger()
-  const act = useAct()
-  const [extra, setExtra] = useState(1000)
-  const [sure, setSure] = useState(false)
-  const repaid = loan.payments.reduce((s, p) => s + p.amount, 0)
-  const terms = loan.emi ? { ...loan, emi: loan.emi } : null
-  const s = terms && loanStatus(terms, loan.payments, setup.today)
-  const left = s ? s.outstanding : loan.principal - repaid
-  const plan = terms && s && s.instalmentsLeft > 1 && loan.rate > 0 ? payExtra(terms, loan.payments, setup.today, extra * 100) : null
-  const done = Math.min(100, Math.max(0, (1 - left / loan.principal) * 100))
-  const total = s ? s.instalmentsPaid + s.instalmentsLeft : 0
-  return (
-    <article className="loan">
-      <header><h2>{loan.name}</h2><span>{loan.direction === 'lent' ? 'You lent' : loan.rate ? `${loan.rate}% a year` : 'No interest'}</span></header>
-      <p className="loan-left"><Money paise={left} /> <span>{left <= 0 ? 'Cleared' : loan.direction === 'lent' ? `still to come back, of ${rupees(loan.principal)}` : `left of ${rupees(loan.principal)}`}</span></p>
-      {total > 0 && total <= 84
-        ? <div className="ticks" role="img" aria-label={`${s!.instalmentsPaid} of ${total} instalments paid`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < s!.instalmentsPaid ? 'paid' : ''} />)}</div>
-        : <div className="bar big"><i style={{ width: `${done}%` }} /></div>}
-      {s?.neverEnds && <Problem text="This EMI does not cover the interest, so the loan never ends. Check the numbers." />}
-      {s && !s.neverEnds && (
-        <dl className="facts">
-          <div><dt>EMI</dt><dd><Money paise={loan.emi!} /></dd></div>
-          <div><dt>Next</dt><dd>{s.next ? day(s.next.date, setup.today) : 'None'}</dd></div>
-          <div><dt>Paid</dt><dd>{s.instalmentsPaid} of {total}</dd></div>
-          <div><dt>Ends</dt><dd>{s.endsOn ? `${monthName(s.endsOn.slice(0, 7))} ${s.endsOn.slice(0, 4)}` : ''}</dd></div>
-          {loan.rate > 0 && <><div><dt>Interest so far</dt><dd><Money paise={s.paidInterest} /></dd></div><div><dt>Interest to come</dt><dd><Money paise={s.interestLeft} /></dd></div></>}
-        </dl>
-      )}
-      {plan && (
-        <div className="extra">
-          <label>Pay extra each month <b>{rupees(extra * 100)}</b><input type="range" min={500} max={Math.max(5000, Math.ceil(loan.emi! / 50000) * 500)} step={500} value={extra} onChange={(e) => setExtra(Number(e.target.value))} /></label>
-          <p>Ends <b>{plan.monthsSaved} {plan.monthsSaved === 1 ? 'month' : 'months'} sooner</b> and saves <b>{rupees(plan.interestSaved)}</b> in interest, before any charge your bank takes for early payment.</p>
-        </div>
-      )}
-      {loan.payments.length > 0 && <details><summary>{loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payments' : 'Payments'} ({rupees(repaid)})</summary><ul className="simple">{loan.payments.map((p) => <li key={p.id}><span>{day(p.date, setup.today)}</span><Money paise={p.amount} /><button className="link" onClick={() => act(() => api(`loan_payments/${p.id}`, 'DELETE'), 'Payment removed')}>Remove</button></li>)}</ul></details>}
-      <p className="row-actions">
-        <button onClick={() => open(<AddPayment loanId={loan.id} title={loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payment' : 'Payment'} />)}>{loan.direction === 'lent' ? 'Add money returned' : terms ? 'Add extra payment' : 'Add payment'}</button>
-        <button onClick={() => open(<EditLoan loan={loan} />)}>Edit</button>
-        {sure ? <button className="danger" onClick={() => act(() => api(`loans/${loan.id}`, 'DELETE'), 'Loan deleted')}>Yes, delete this loan</button> : <button className="danger" onClick={() => setSure(true)}>Delete</button>}
-      </p>
-    </article>
-  )
-}
-
-export function LoansPage() {
-  const { setup, open } = useLedger()
-  const { loans } = useStanding()
-  const owed = setup.loans.filter((l) => l.direction === 'borrowed'), lent = setup.loans.filter((l) => l.direction === 'lent')
-  return (
-    <>
-      <PageHead title="Loans" tools={<button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button>} label="Left to repay" figure={owed.length ? loans : null}
-        facts={owed.length ? [['Every month', rupees(owed.reduce((s, l) => s + (l.emi && loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).instalmentsLeft ? l.emi : 0), 0))]] : []}>
-        {owed.length > 0 && <LoansThread loans={owed} />}
-      </PageHead>
-      {setup.loans.length === 0 && <Empty title="No loans added"><p>Add bank loans, EMIs, and money borrowed from or lent to friends. You will see what is left, when it ends, and what paying extra saves.</p></Empty>}
-      {owed.length > 0 && <section className="block"><h2>You owe</h2><div className="loans">{owed.map((l) => <LoanCard key={l.id} loan={l} />)}</div><p className="hint">Every EMI due up to today is taken as paid.</p></section>}
-      {lent.length > 0 && <section className="block"><h2>Owed to you</h2><div className="loans">{lent.map((l) => <LoanCard key={l.id} loan={l} />)}</div></section>}
     </>
   )
 }
