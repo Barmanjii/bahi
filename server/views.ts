@@ -50,8 +50,9 @@ export function categories(db: DatabaseSync): Category[] {
 
 export function bills(db: DatabaseSync): Bill[] {
   const all = db.prepare('SELECT * FROM bills ORDER BY due_date DESC, id DESC').all() as Row[]
+  // Money back on a purchase that became an EMI is not a payment of the bill.
   const payments = db.prepare(`SELECT t.date, t.amount FROM transactions t JOIN categories c ON c.id = t.category_id
-    WHERE t.account_id = ? AND t.amount > 0 AND c.kind = 'moved' AND t.date > ? AND t.date <= ? ORDER BY t.date, t.id`)
+    WHERE t.account_id = ? AND t.amount > 0 AND c.kind = 'moved' AND ' ' || c.name NOT LIKE '% emi%' AND t.date > ? AND t.date <= ? ORDER BY t.date, t.id`)
   return all.map((b) => {
     const total = Number(b.total)
     // Payments between this statement and the next one go towards this bill.
