@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import { disconnect, finishConnect } from './gmail.ts'
 import { readLook, TEMPLATES } from '../shared/look.ts'
 import type { Template } from '../shared/look.ts'
 import { bad, protect, readBody, readText } from './http.ts'
@@ -33,9 +34,13 @@ export function buildServer(shelf: Shelf): Hono {
     const books = shelf.list()
     if (books.length === 1) throw bad('This is your only book. Make another one before deleting it.')
     if ((await readBody(c)).confirm !== books.find((b) => b.id === id)!.name) throw bad('Type the name of the book to confirm.')
+    await disconnect(find(id).db)
     shelf.remove(id)
     return c.json({ ok: true })
   })
+
+  // Google sends the person back here. The one time code in `state` ties it to a sign-in that this app started.
+  app.get('/gmail', async (c) => c.redirect(await finishConnect(c.req.query('state') ?? '', c.req.query('code'))))
 
   app.all('/api/book/:id/*', (c) => find(c.req.param('id')).app.fetch(c.req.raw, c.env))
   app.all('/api/*', () => { throw new HTTPException(404, { message: 'Not found.' }) })

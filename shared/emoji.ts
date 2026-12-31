@@ -15,6 +15,17 @@ const RULES: [string, string][] = [
   ['rent\\b|homes?\\b|house', '🏠'], ['family|ma\\b|pa\\b', '💛'], ['transfer|moved', '🔁'], ['subscription', '🔔'], ['travel|trip', '🧳'], ['shop', '🛍️'], ['sales?\\b|order', '🧾'], ['cash|atm', '💵'],
 ]
 const FINDERS = RULES.map(([words, emoji]) => [new RegExp(`\\b(?:${words})`, 'i'), emoji] as const)
+/** Categories that the starting books have, for what a picture stands for. */
+const LIKELY: [string, string[]][] = [
+  ['🍕🍛🥞🥟🍔☕🍰🍦🍽️', ['Eating out', 'Food']], ['🛒', ['Groceries']], ['⛽🚕🚆✈️🚌🏨', ['Fuel and travel', 'Delivery and travel', 'Travel']],
+  ['💡💧🔥', ['Phone and utilities', 'Electricity and water', 'Electricity']], ['📶', ['Phone and utilities', 'Phone and internet', 'Phone']],
+  ['🍿🎧📺☁️🎮', ['Subscriptions']], ['📦👕🛍️', ['Shopping']], ['💊💪', ['Health']], ['🛡️', ['Insurance']], ['💼', ['Salary']], ['🏦', ['Loan repayments']], ['📈', ['Investments', 'Savings']],
+]
+/** The name of a likely category for a shop that was never sorted before, out of the ones the book has. */
+export function guessCategory(who: string, names: string[]): string | null {
+  const emoji = FINDERS.find(([pattern]) => pattern.test(who))?.[1]
+  return (emoji && LIKELY.find(([all]) => all.includes(emoji))?.[1].find((n) => names.includes(n))) ?? null
+}
 const KINDS: Record<CategoryKind, string> = { income: '💰', spend: '💸', loan: '🏦', invest: '📈', moved: '🔁' }
 
 /** A small picture for an entry, from who was paid, then its category, then how it counts. */

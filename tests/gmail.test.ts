@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, mock, test } from 'node:test'
+import { today } from '../shared/dates.ts'
+import { PLAIN_LOOK } from '../shared/look.ts'
+import { buildServer } from '../server/books.ts'
+import { Shelf } from '../server/shelf.ts'
+import { fromBank, textOf } from '../server/mail.ts'
+
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
+const KEY = { clientId: '123-abc.apps.googleusercontent.com', clientSecret: 'made-up', days: '90' }
+const b64 = (text: string) => Buffer.from(text).toString('base64url')
+const dmy = today().split('-').reverse().join('-')
+const message = (id: string, from: string, html: string, more: { name: string; value: string }[] = []) => ({
+  id, internalDate: String(Date.now()), payload: { mimeType: 'multipart/alternative', headers: [{ name: 'From', value: from }, { name: 'Subject', value: 'Alert' }, ...more],
+    parts: [{ mimeType: 'text/plain', body: { data: b64('Open this mail in a browser.') } }, { mimeType: 'text/html', body: { data: b64(html) } }] },
+})
+const spent = (shop: string, n = 100) => `<style>p{color:red}</style><p>Dear Customer,</p><p>Rs.${n}.00 spent on your card ending <b>4821</b> at ${shop} on ${dmy}.</p>`
+
+let google: { asked: string[]; scope: string; messages: ReturnType<typeof message>[]; refresh: () => Response; slow: number }
+/** Stands in for Google, so no test goes to the internet. */
+beforeEach(() => {
+  google = { asked: [], scope: SCOPE, messages: [], refresh: () => Response.json({ access_token: 'again', expires_in: 3600 }), slow: 0 }
+  mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input), body = new URLSearchParams(String(init?.body ?? ''))
+    google.asked.push(`${url.pathname}?${url.searchParams.get('q') ?? body.toString()}`)
+    if (url.href === 'https://oauth2.googleapis.com/token') return body.get('grant_type') === 'refresh_token' ? google.refresh() : Response.json({ access_token: 'first', refresh_token: 'keep-me', expires_in: 3600, scope: google.scope })
+    if (url.href === 'https://oauth2.googleapis.com/revoke') return Response.json({})
+    assert.equal(url.origin, 'https://gmail.googleapis.com')
+    if (url.pathname.endsWith('/profile')) return Response.json({ emailAddress: 'someone@example.com' })
+    if (google.slow-- > 0) return Response.json({ error: { errors: [{ reason: 'rateLimitExceeded' }] } }, { status: 429 })
+    const id = url.pathname.match(/\/messages\/(\w+)$/)?.[1]
+    return Response.json(id ? google.messages.find((m) => m.id === id) : { messages: google.messages.map((m) => ({ id: m.id })) })
+  })
+})
+afterEach(() => mock.restoreAll())
+
+function server() {
+  // A shelf in memory is the demo's, which refuses Gmail.
+  const shelf = new Shelf(mkdtempSync(join(tmpdir(), 'bahi-'))), book = shelf.create('Home', 'personal', PLAIN_LOOK)
+  const app = buildServer(shelf)
+  const go = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => app.request(`http://localhost:4321${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined })
+  const call = async (method: string, path: string, body?: unknown) => { const r = await go(method, `/api/book/${book.id}/${path}`, body); return { status: r.status, json: await r.json() as any } }
+  const connect = async () => {
+    const url = new URL((await call('POST', 'gmail/connect', KEY)).json.url), state = url.searchParams.get('state')!
+    return { url, state, back: await go('GET', `/gmail?state=${state}&code=abc`, undefined, { 'sec-fetch-site': 'cross-site' }) }
+  }
+  return { call, go, connect, db: shelf.get(book.id)!.db }
+}
+
+test('connecting asks to read only, comes back to the inbox, and keeps the token out of every answer', async () => {
+  const { call, connect, go } = server()
+  const { url, state, back } = await connect()
+  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth')
+  assert.equal(url.searchParams.get('scope'), SCOPE)
+  assert.equal(url.searchParams.get('redirect_uri'), 'http://127.0.0.1:4321/gmail')
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
+  assert.equal(back.headers.get('location'), 'http://localhost:4321/#/inbox?mail=connected')
+  const setup = (await call('GET', 'setup')).json
+  assert.equal(setup.mail.email, 'someone@example.com')
+  for (const path of ['setup', 'export']) assert.doesNotMatch(JSON.stringify((await call('GET', path)).json), /keep-me|made-up/)
+  // A code works once, and one this app did not make never does.
+  for (const s of [state, 'invented']) assert.equal((await go('GET', `/gmail?state=${s}&code=abc`)).headers.get('location'), '/#/inbox?mail=late')
+})
+
+test('without permission to read mails nothing is connected', async () => {
+  const { call, connect } = server()
+  google.scope = 'openid'
+  assert.match((await connect()).back.headers.get('location')!, /mail=refused/)
+  assert.equal((await call('GET', 'setup')).json.mail.email, null)
+  assert.equal((await call('POST', 'gmail/read', {})).status, 400)
+})
+
+test('mails from banks are read once, and others are left alone', async () => {
+  const { call, connect } = server()
+  await call('POST', 'accounts', { name: 'Neem card', kind: 'card', last4: '4821' })
+  await connect()
+  google.slow = 1
+  google.messages = [
+    message('a1', 'Neem Bank <alerts@neem.bank.in>', spent('DOSA CORNER')),
+    message('a2', 'alerts@neem.bank.in <someone@else.example>', spent('FAKE SHOP')),
+    message('a3', 'Neem Bank <alerts@neem.bank.in>', spent('FAKE BANK'), [{ name: 'Authentication-Results', value: 'mx.google.com; dkim=fail; dmarc=fail (p=NONE)' }]),
+    ...Array.from({ length: 45 }, (_, i) => message(`n${i}`, 'alerts@neem.bank.in', '<p>Our branch has moved.</p>')),
+  ]
+  const first = (await call('POST', 'gmail/read', {})).json
+  assert.deepEqual(first, { found: 1, left: 8, total: 48 })
+  assert.deepEqual((await call('POST', 'gmail/read', {})).json, { found: 0, left: 0, total: 48 })
+  const items = (await call('GET', 'inbox')).json
+  assert.deepEqual(items.map((i: any) => [i.who, i.amount]), [['Dosa Corner', -10000]])
+  await call('POST', 'inbox/skip', { ids: [items[0].id] })
+  assert.equal((await call('POST', 'gmail/read', {})).json.found, 0)
+  assert.equal((await call('GET', 'inbox')).json.length, 0)
+  assert.ok(google.asked.some((a) => /\/messages\?from:\(bank\.in OR .+\) after:\d+$/.test(a)))
+})
+
+test('when Google ends the connection the person is told, and disconnecting forgets the mailbox', async () => {
+  const { call, connect, db } = server()
+  await connect()
+  google.refresh = () => Response.json({ error: 'invalid_grant' }, { status: 400 })
+  mock.method(Date, 'now', () => new Date().getTime() + 2 * 36e5)
+  const refused = await call('POST', 'gmail/read', {})
+  assert.match(refused.json.error, /Connect Gmail again/)
+  assert.equal((await call('GET', 'setup')).json.mail.ended, true)
+  assert.deepEqual((await call('DELETE', 'gmail')).json, { told: true })
+  assert.ok(google.asked.includes('/revoke?token=keep-me'))
+  assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'gmail'").get()!.value, 'null')
+})
+
+test('only real bank addresses count, and HTML becomes readable text', () => {
+  for (const good of ['alerts@neem.bank.in', 'x@alerts.neem.bank.in', 'a@icicibank.com']) assert.ok(fromBank(good), good)
+  for (const fake of ['a@bank.in.example', 'a@neembank.in', 'a@notsc.com', 'bank.in@example.com']) assert.ok(!fromBank(fake), fake)
+  assert.equal(textOf('<table><tr><td>Amount&nbsp;</td><td>&#8377; 5</td></tr><tr><td>Tom &amp; Co</td></tr></table>', true).trim(), 'Amount ₹ 5\n\n Tom & Co'.replace('\n\n ', '\n\n'))
+})

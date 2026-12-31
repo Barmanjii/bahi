@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { guessCategory } from '../shared/emoji.ts'
 import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
 import { closeEarly, emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
@@ -132,4 +133,11 @@ test('premiums ahead fall in their months, stop when the cover ends, and a late 
   assert.deepEqual(totals(p(7, 'year', '2026-10-01')), [7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7])
   assert.deepEqual(totals(p(3, 'month', '2026-11-20', '2027-01-25')), [3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   assert.deepEqual(totals(p(9, 'once', '2027-02-01'), p(1, 'year', null)), [0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0])
+})
+
+test('a shop that was never sorted gets a likely category, only from the ones in the book', () => {
+  assert.equal(guessCategory('Chai Point', ['Groceries', 'Eating out']), 'Eating out')
+  assert.equal(guessCategory('City Metro', ['Travel']), 'Travel')
+  assert.equal(guessCategory('Chai Point', ['Groceries']), null)
+  assert.equal(guessCategory('Ramesh K', ['Eating out']), null)
 })

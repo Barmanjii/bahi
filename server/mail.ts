@@ -9,6 +9,23 @@ export type Reading =
   | { kind: 'bill'; last4: string | null; total: number; minimum: number | null; dueOn: string }
   | { kind: 'unread'; last4: string | null }
 
+/** Who a bank's mail comes from. Only banks can have an address that ends in bank.in. The others are older addresses and card companies. */
+export const SENDERS = ['bank.in', 'hdfcbank.net', 'hdfcbank.com', 'icicibank.com', 'axisbank.com', 'sbi.co.in', 'sbicard.com', 'kotak.com', 'idfcfirstbank.com', 'indusind.com', 'yesbank.in',
+  'rblbank.com', 'aubank.in', 'federalbank.co.in', 'bobcard.in', 'bankofbaroda.com', 'canarabank.com', 'pnb.co.in', 'unionbankofindia.com', 'hsbc.co.in', 'sc.com', 'americanexpress.com', 'getonecard.app']
+
+/** True when an address belongs to a bank or a card company. */
+export const fromBank = (address: string) => SENDERS.some((s) => new RegExp(`[@.]${s.replaceAll('.', '\\.')}$`, 'i').test(address))
+
+const NAMED: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rupee: '₹' }
+/** Turns the body of a mail into plain text where a blank line ends each paragraph or table row. */
+export function textOf(body: string, html: boolean): string {
+  const text = !html ? body : body.slice(0, 500_000)
+    .replace(/<(style|script|head)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, '').replace(/\s+/g, ' ')
+    .replace(/<br\b[^>]*>/gi, '\n').replace(/<\/(?:p|div|tr|table|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (all, ten, hex, name) => (name ? NAMED[name.toLowerCase()] ?? all : String.fromCodePoint(Math.min(0x10ffff, ten ? Number(ten) : parseInt(hex, 16)))))
+  return text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').slice(0, 20_000)
+}
+
 const RUPEES = String.raw`(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)`
 const OUT = /\b(?:spent|debited|debit of|used (?:for|at)|using your|withdrawn|charged|sent|purchase of|paid (?:to|at|from|using))\b/i
 const IN = /\b(?:credited|received|refund(?:ed)?|reversed|deposited)\b/i
