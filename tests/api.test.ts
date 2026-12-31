@@ -94,6 +94,27 @@ test('a bill from a mail joins the card, and the same bill is not added twice', 
   assert.notEqual((await call('GET', '/api/inbox')).json[0].have, null)
 })
 
+test('patterns show what went up, what is bought often and what subscriptions cost, and remember a pick', async () => {
+  const { call } = fresh()
+  assert.deepEqual((await call('GET', '/api/patterns')).json, { months: [], cuts: [], trends: [], week: [0, 0, 0, 0, 0, 0, 0], places: [] })
+  const now = today().slice(0, 7), rows = ['Date,Account,Description,Amount,Category']
+  for (let back = 6; back >= 0; back--) {
+    const m = addMonthsToDate(`${now}-01`, -back).slice(0, 7)
+    rows.push(`${m}-01,Home Bank,Salary,90000,Salary`, `${m}-02,Home Bank,Rent,-20000,Rent`, `${m}-03,Home Bank,NETFLIX,${back > 2 ? -500 : -600},Subscriptions`)
+    rows.push(`${m}-05,Home Bank,Fuel,${back > 3 ? -1000 : -2000},Fuel and travel`)
+    for (let d = 10; d < 18; d++) rows.push(`${m}-${d},Home Bank,Snack corner,-100,Eating out`)
+    // A trip taken once is not a habit.
+    if (back === 1) rows.push(`${m}-20,Home Bank,Hotel,-30000,Shopping`)
+  }
+  await call('POST', '/api/import', { text: rows.join('\n') })
+  const seen = (await call('GET', '/api/patterns')).json
+  assert.equal(seen.months.length, 6)
+  assert.deepEqual(seen.cuts.map((c: any) => [c.kind, c.name, c.saves]), [['rise', 'Fuel and travel', 1200000], ['subscription', 'Netflix', 720000], ['often', 'Eating out', 520000]])
+  assert.deepEqual([seen.places[0].merchant, seen.places[0].total], ['Hotel', 3000000])
+  await call('POST', '/api/patterns/pick', { key: seen.cuts[2].key, picked: true })
+  assert.deepEqual((await call('GET', '/api/patterns')).json.cuts.map((c: any) => c.picked), [false, false, true])
+})
+
 test('loading a file twice adds nothing, and equal charges on one day both stay', async () => {
   const { call } = fresh()
   assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 8, already: 0, skipped: 0 })

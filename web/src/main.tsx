@@ -19,6 +19,7 @@ import { LoansPage } from './loans.tsx'
 import { RepeatingPage } from './repeating.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
+import { PatternsPage } from './patterns.tsx'
 import { InsurancePage } from './policies.tsx'
 import { AccountsPage, MonthPage, TransactionsPage, YearPage } from './pages.tsx'
 import { SettingsPage } from './settings.tsx'
@@ -28,6 +29,7 @@ import { LedgerContext, Problem } from './ui.tsx'
 const NAV = [
   ['month', 'Month', 'Month', 'M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4'],
   ['year', 'Year', 'Year', 'M4 20h16M7 20v-8M12 20V5M17 20v-5'],
+  ['patterns', 'Spend less', '', 'M4 6l6 6 3.500-3.500L20 15M20 10v5h-5M4 20h16'],
   ['transactions', 'Transactions', 'Entries', 'M4 7h16M4 12h16M4 17h10'],
   ['inbox', 'Inbox', '', 'M4 5h16v14H4zM4 13h5l1.500 2.500h3L15 13h5'],
   ['accounts', 'Cards and accounts', 'Cards', 'M3 6h18v12H3zM3 10h18M6.5 14.5h4'],
@@ -41,9 +43,9 @@ interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; tur
 /** One open book. */
 function App({ books, book, reload, turnTo }: AppProps) {
   const route = useRoute()
-  // A card's own page belongs to Cards and accounts. On phones the inbox has no place of its own, so Entries stays lit.
+  // A card's own page belongs to Cards and accounts. On phones the inbox and patterns have no place of their own, so the page that leads there stays lit.
   const at = route.page === 'card' ? 'accounts' : route.page
-  const onPhone = at === 'inbox' ? 'transactions' : at
+  const onPhone = at === 'inbox' ? 'transactions' : at === 'patterns' ? 'year' : at
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [note, setNote] = useState<Note | null>(null)
@@ -59,7 +61,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
   const ledger = useMemo(() => setup && { books, book, reload, turnTo, setup, version, changed, say, open: setDialog, close }, [books, book, reload, turnTo, setup, version, changed, say, close])
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
-    card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
+    card: <CardPage route={route} />, patterns: <PatternsPage />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
     repeating: <RepeatingPage />, loans: <LoansPage />, inbox: <InboxPage route={route} />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (

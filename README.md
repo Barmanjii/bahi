@@ -35,6 +35,7 @@ Open <http://localhost:4321>.
 | Inbox | Finds payments and bills in your bank's mails, from Gmail or pasted, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
+| Spend less | Subscriptions, habits and fees that could go, each with what it would keep in a year. Six month trends by category, the dearest days of the week and where the money goes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. Why you took it, what was agreed, and what closing it today would cost and save. |
 | Insurance | For me, my family or both. Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
