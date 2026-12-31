@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { CardFacts } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { api, day, rupees } from './lib.ts'
-import { AmountInput, Dialog, Field, Form, Money, money, str, useLedger } from './ui.tsx'
+import { AmountInput, Choice, Dialog, Field, Form, Money, money, str, useLedger } from './ui.tsx'
 
 const skipped = (c: CardFacts) => c.waiver !== null && c.spent >= c.waiver
 const known = (c: CardFacts) => c.fee > 0 || c.back !== null
@@ -71,10 +71,7 @@ function AddPoint({ accountId }: { accountId: number }) {
   return (
     <Dialog title="Add a good or bad point">
       <Form action="Add point" done="Point added" writes={(f) => ({ name: str(f, 'text') ?? '' })} save={(f) => api(`accounts/${accountId}/points`, 'POST', { side, text: str(f, 'text'), perYear: side === 'good' && f.get('times') ? Number(f.get('times')) : null })}>
-        <div className="switch wide" role="group" aria-label="Kind">
-          <button type="button" aria-pressed={side === 'good'} onClick={() => setSide('good')}>Good</button>
-          <button type="button" aria-pressed={side === 'bad'} onClick={() => setSide('bad')}>Bad</button>
-        </div>
+        <Choice label="Kind" options={{ good: 'Good', bad: 'Bad' }} value={side} pick={setSide} />
         <Field label="What it is" wide><input name="text" required maxLength={120} autoComplete="off" autoFocus /></Field>
         {side === 'good' && <Field label="Times a year" hint="Only if it runs out, such as lounge visits"><input name="times" type="number" min="1" max="999" /></Field>}
       </Form>

@@ -1,16 +1,9 @@
 import { useState } from 'react'
 import type { Account, Category, ImportPreview, Loan, Mapping, Transaction } from '../../shared/types.ts'
-import { api, day, go, rupees } from './lib.ts'
-import { AccountSelect, AmountInput, CategoryOptions, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
+import { api, day, go, rupees, toPaise } from './lib.ts'
+import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
-function SideSwitch({ side, setSide }: { side: 'out' | 'in'; setSide: (s: 'out' | 'in') => void }) {
-  return (
-    <div className="switch wide" role="group" aria-label="Direction">
-      <button type="button" aria-pressed={side === 'out'} onClick={() => setSide('out')}>Money out</button>
-      <button type="button" aria-pressed={side === 'in'} onClick={() => setSide('in')}>Money in</button>
-    </div>
-  )
-}
+const SIDES = { out: 'Money out', in: 'Money in' }
 
 export function AddEntry() {
   const { setup } = useLedger()
@@ -22,10 +15,10 @@ export function AddEntry() {
         if (amount === null || amount <= 0) throw new Error('Enter an amount more than zero.')
         await api('transactions', 'POST', { amount: side === 'out' ? -amount : amount, description: str(f, 'description'), date: str(f, 'date'), accountId: idIn(f, 'account'), categoryId: idIn(f, 'category'), note: str(f, 'note') })
       }}>
-        <SideSwitch side={side} setSide={setSide} />
-        <Field label="Amount"><AmountInput name="amount" required autoFocus /></Field>
+        <Choice label="Direction" options={SIDES} value={side} pick={setSide} />
+        <Field label="Amount" big><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="What it was for"><input name="description" required maxLength={200} autoComplete="off" /></Field>
         <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
-        <Field label="What it was for" wide><input name="description" required maxLength={200} autoComplete="off" /></Field>
         <Field label="Account or card"><AccountSelect name="account" /></Field>
         <Field label="Category"><select name="category"><CategoryOptions blank="Not sorted yet" /></select></Field>
         <Field label="Note, if any" wide><input name="note" maxLength={500} autoComplete="off" /></Field>
@@ -52,10 +45,10 @@ export function EditEntry({ entry }: { entry: Transaction }) {
       }}
         extra={<button type="button" className="danger" onClick={async () => { if (await act(() => api(`transactions/${entry.id}`, 'DELETE'), 'Entry deleted')) close() }}>Delete entry</button>}>
         {entry.manual && <>
-          <SideSwitch side={side} setSide={setSide} />
-          <Field label="Amount"><AmountInput name="amount" value={Math.abs(entry.amount)} required /></Field>
+          <Choice label="Direction" options={SIDES} value={side} pick={setSide} />
+          <Field label="Amount" big><AmountInput name="amount" value={Math.abs(entry.amount)} required /></Field>
+          <Field label="What it was for"><input name="description" defaultValue={entry.description} required maxLength={200} autoComplete="off" /></Field>
           <Field label="Date"><input type="date" name="date" defaultValue={entry.date} required /></Field>
-          <Field label="What it was for" wide><input name="description" defaultValue={entry.description} required maxLength={200} autoComplete="off" /></Field>
           <Field label="Account or card" wide><AccountSelect name="account" value={entry.accountId} /></Field>
         </>}
         <Field label="Category" wide><select name="category" defaultValue={entry.categoryId ?? ''}><CategoryOptions blank="Not sorted yet" /></select></Field>
@@ -81,24 +74,49 @@ export function useAct() {
   }
 }
 
-export function EditAccount({ account }: { account?: Account }) {
+const ACCOUNTS: Record<Account['kind'], { type: string; add: string; sample: string }> = {
+  card: { type: 'Credit card', add: 'card', sample: 'Name of the card' },
+  bank: { type: 'Bank account', add: 'account', sample: 'Name of the account' },
+  cash: { type: 'Cash', add: 'cash', sample: 'Where you keep it' },
+}
+
+/** An account drawn as the thing it is: a card, a passbook or a note. */
+function Drawn({ kind, name, last4, foot }: { kind: Account['kind']; name: string; last4: string; foot: string }) {
+  return (
+    <div className="drawn" data-kind={kind} aria-hidden="true">
+      <span className="drawn-kind">{ACCOUNTS[kind].type}</span>
+      {kind === 'card' && <i className="chip" />}
+      {kind !== 'cash' && <span className="digits"><i>••••</i><i>••••</i><i>••••</i><b>{last4.replace(/\D/g, '').padEnd(4, '•')}</b></span>}
+      <strong className={name ? '' : 'sample'}>{name || ACCOUNTS[kind].sample}</strong>
+      <small>{foot}</small>
+    </div>
+  )
+}
+
+/** Adds or changes a card, a bank account or cash, drawn above the form as it is typed. */
+export function EditAccount({ account, start = 'bank' }: { account?: Account; start?: Account['kind'] }) {
   const { close } = useLedger()
   const act = useAct()
-  const [kind, setKind] = useState(account?.kind ?? 'bank')
+  const [kind, setKind] = useState(account?.kind ?? start)
   const [sure, setSure] = useState(false)
+  const [typed, setTyped] = useState({ name: account?.name ?? '', last4: account?.last4 ?? '', amount: (account?.kind === 'card' ? account.creditLimit : account?.openingBalance) ?? null })
+  const { type, add } = ACCOUNTS[kind]
   return (
-    <Dialog title={account ? account.name : 'Add an account or card'}>
-      <Form action={account ? 'Save account' : 'Add account'} done={account ? 'Account saved' : 'Account added'} writes={(f) => ({ name: str(f, 'name') ?? '' })} save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
-        name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
-      })} extra={account && (sure
-        ? <button type="button" className="danger" onClick={async () => { if (await act(() => api(`accounts/${account.id}`, 'DELETE'), 'Account deleted')) close() }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
-        : <button type="button" className="danger" onClick={() => setSure(true)}>Delete account</button>)}>
+    <Dialog title={account ? account.name : kind === 'cash' ? 'Add cash' : `Add a ${type.toLowerCase()}`}
+      stage={<Drawn kind={kind} name={typed.name} last4={typed.last4} foot={typed.amount === null ? '' : `${kind === 'card' ? 'Limit' : 'Started with'} ${rupees(typed.amount)}`} />}>
+      <Form action={account ? 'Save account' : `Add ${add}`} done={account ? 'Account saved' : `${add[0].toUpperCase()}${add.slice(1)} added`} writes={(f) => ({ name: str(f, 'name') ?? '' })}
+        watch={(f) => setTyped({ name: str(f, 'name') ?? '', last4: str(f, 'last4') ?? '', amount: toPaise(str(f, kind === 'card' ? 'limit' : 'opening') ?? '') })}
+        save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
+          name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
+        })} extra={account && (sure
+          ? <button type="button" className="danger" onClick={async () => { if (await act(() => api(`accounts/${account.id}`, 'DELETE'), 'Account deleted')) close() }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
+          : <button type="button" className="danger" onClick={() => setSure(true)}>Delete account</button>)}>
+        <Choice label="Type" options={{ card: ACCOUNTS.card.type, bank: ACCOUNTS.bank.type, cash: ACCOUNTS.cash.type }} value={kind} pick={(k) => { setKind(k); setTyped({ ...typed, amount: null }) }} />
         <Field label="Name" wide><input name="name" defaultValue={account?.name} required maxLength={60} autoFocus={!account} autoComplete="off" /></Field>
-        <Field label="Type"><select value={kind} onChange={(e) => setKind(e.target.value as Account['kind'])}><option value="bank">Bank account</option><option value="card">Credit card</option><option value="cash">Cash</option></select></Field>
         {kind !== 'cash' && <Field label="Last four digits" hint="Never the full number"><input name="last4" defaultValue={account?.last4 ?? ''} inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="off" /></Field>}
         {kind === 'card'
-          ? <Field label="Credit limit"><AmountInput name="limit" value={account?.creditLimit} /></Field>
-          : <Field label="Balance before the first entry" hint="Leave blank if unsure"><AmountInput name="opening" value={account?.openingBalance} /></Field>}
+          ? <Field key="limit" label="Credit limit"><AmountInput name="limit" value={account?.creditLimit} /></Field>
+          : <Field key="opening" label="Balance before the first entry" hint="Leave blank if unsure"><AmountInput name="opening" value={account?.openingBalance} /></Field>}
         {account && <label className="check wide"><input type="checkbox" name="closed" defaultChecked={account.closed} /> This account is closed</label>}
       </Form>
     </Dialog>
@@ -126,10 +144,7 @@ export function EditLoan({ loan }: { loan?: Loan }) {
       <Form action={loan ? 'Save loan' : 'Add loan'} done={loan ? 'Loan saved' : 'Loan added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'principal', 'The amount') ?? 0 })} save={(f) => api(loan ? `loans/${loan.id}` : 'loans', loan ? 'PUT' : 'POST', {
         direction, name: str(f, 'name'), principal: money(f, 'principal', 'The amount'), rate: Number(str(f, 'rate') ?? 0), emi: money(f, 'emi', 'The EMI'), months: idIn(f, 'months'), firstDue: str(f, 'first'), accountId: idIn(f, 'account'),
       })}>
-        <div className="switch wide" role="group" aria-label="Direction">
-          <button type="button" aria-pressed={direction === 'borrowed'} onClick={() => setDirection('borrowed')}>I borrowed</button>
-          <button type="button" aria-pressed={direction === 'lent'} onClick={() => setDirection('lent')}>I lent</button>
-        </div>
+        <Choice label="Direction" options={{ borrowed: 'I borrowed', lent: 'I lent' }} value={direction} pick={setDirection} />
         <Field label={direction === 'borrowed' ? 'Loan name or who from' : 'Who to'} wide><input name="name" defaultValue={loan?.name} required maxLength={60} autoComplete="off" /></Field>
         <Field label="Amount"><AmountInput name="principal" value={loan?.principal} required /></Field>
         <Field label={direction === 'borrowed' ? 'First EMI date' : 'Date given'} hint={direction === 'borrowed' ? 'Or the date you got the money' : undefined}><input type="date" name="first" defaultValue={loan?.firstDue} required /></Field>
@@ -149,7 +164,7 @@ export function AddPayment({ loanId, title }: { loanId: number; title: string })
   return (
     <Dialog title={title}>
       <Form action="Save payment" done="Payment saved" writes={(f) => ({ name: title, amount: money(f, 'amount', 'The amount') ?? 0 })} save={(f) => api(`loans/${loanId}/payments`, 'POST', { date: str(f, 'date'), amount: money(f, 'amount', 'The amount') })}>
-        <Field label="Amount"><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="Amount" big><AmountInput name="amount" required autoFocus /></Field>
         <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
       </Form>
     </Dialog>
