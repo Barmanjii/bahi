@@ -4,6 +4,7 @@ import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
 import { closeEarly, emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
 import { emojiFor } from '../shared/emoji.ts'
+import { premiumsAhead } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
 import { readAmount, readDate, readStatement } from '../server/importer.ts'
@@ -122,4 +123,13 @@ test('closing a loan early adds the days of interest and the charge, and waits w
   assert.deepEqual((({ on, wait, interest }) => [on, wait, interest])(closeEarly({ ...loan, closeAfter: 9 }, [], '2026-06-15')!), ['2026-09-05', true, 0])
   assert.equal(closeEarly({ ...loan, closeAfter: 12 }, [], '2026-06-15'), null)
   assert.equal(closeEarly(loan, [], '2027-06-15'), null, 'already over')
+})
+
+test('premiums ahead fall in their months, stop when the cover ends, and a late one counts now', () => {
+  const p = (premium: number, every: 'month' | 'quarter' | 'year' | 'once', dueOn: string | null, endsOn: string | null = null) => ({ premium, every, dueOn, endsOn })
+  const totals = (...ps: ReturnType<typeof p>[]) => premiumsAhead(ps, '2026-11-15').map((m) => m.total)
+  assert.deepEqual(totals(p(5, 'quarter', '2026-12-31')), [0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0])
+  assert.deepEqual(totals(p(7, 'year', '2026-10-01')), [7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7])
+  assert.deepEqual(totals(p(3, 'month', '2026-11-20', '2027-01-25')), [3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(totals(p(9, 'once', '2027-02-01'), p(1, 'year', null)), [0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0])
 })

@@ -240,16 +240,17 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
       note('insurer', 'The insurer'), note('number', 'The policy number', 60), note('helpline', 'The claim number', 60), note('note', 'The note', 500),
       maybe(b, 'cover', () => read.positive(b, 'cover', 'The cover')), read.positive(b, 'premium', 'The premium'), every,
       maybe(b, 'dueOn', () => read.date(b, 'dueOn', 'The next premium')), maybe(b, 'endsOn', () => read.date(b, 'endsOn', 'The end of the cover')),
-      maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account'))] as const
+      maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account')),
+      maybe(b, 'whose', () => read.oneOf(b, 'whose', ['mine', 'family', 'both'], 'Who it is for')), note('nominee', 'The nominee')] as const
   }
   app.post('/api/policies', async (c) => {
-    db.prepare(`INSERT INTO policies (kind, name, covers, insurer, number, helpline, note, cover, premium, every, due_on, ends_on, account_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...policyFields(await readBody(c)))
+    db.prepare(`INSERT INTO policies (kind, name, covers, insurer, number, helpline, note, cover, premium, every, due_on, ends_on, account_id, whose, nominee)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...policyFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/policies/:id', async (c) => {
     run(`UPDATE policies SET kind = ?, name = ?, covers = ?, insurer = ?, number = ?, helpline = ?, note = ?, cover = ?, premium = ?, every = ?,
-      due_on = ?, ends_on = ?, account_id = ? WHERE id = ?`, ...policyFields(await readBody(c)), idOf(c))
+      due_on = ?, ends_on = ?, account_id = ?, whose = ?, nominee = ? WHERE id = ?`, ...policyFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   // Paying moves the due date on by one premium. `dueOn` says which one was paid, so a second click changes nothing.
