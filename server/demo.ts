@@ -3,6 +3,7 @@ import { addDays, addMonths, addMonthsToDate, daysIn, today } from '../shared/da
 import { emiFor } from '../shared/loan.ts'
 import { DESIGNS } from '../shared/look.ts'
 import { saveRows } from './importer.ts'
+import { takeMails } from './inbox.ts'
 import { Shelf } from './shelf.ts'
 
 /** Same made up numbers every time, so screenshots and tests do not drift. */
@@ -104,6 +105,21 @@ export function fillDemo(db: DatabaseSync) {
   loan.run('Laptop EMI', 'borrowed', 2399000, 0, 266600, `${addMonths(now.slice(0, 7), -3)}-12`, cardId(gold), 'Laptop for work', null, null, null, 'The shop pays the interest. Closing early does not bring any money back.')
   const friend = loan.run('Rohan', 'lent', 1500000, 0, null, addMonthsToDate(now, -4), null, 'Bike repair after the rains', null, null, null, 'Pays back when the next project is done.').lastInsertRowid
   db.prepare('INSERT INTO loan_payments (loan_id, date, amount) VALUES (?, ?, ?)').run(friend, addDays(now, -31), 500000)
+
+  // The bank's name and the wordings are made up. The first mail is a payment that the demo's own entries already hold.
+  const on = (ago: number) => addDays(now, -ago).split('-').reverse().join('-')
+  const mails: [ago: number, from: string, subject: string, text: string][] = [
+    [2, 'alerts@neem.example', 'Payment from your account', `Rs.340.00 has been debited from account 4821 to VPA paper@neem NEW STATIONERS on ${on(2)}.`],
+    [1, 'alerts@neem.example', 'Payment from your account', `Rs.286.00 has been debited from account 4821 to VPA basket@neem FRESH BASKET on ${on(1)}.`],
+    [1, 'cards@marigold.example', 'You used your card', `Rs 412.00 spent on your Marigold card ending 7702 at BIRYANI HOUSE on ${on(1)}.`],
+    [1, 'cards@marigold.example', 'You used your card', `Rs 1,299.00 spent on your Marigold card ending 7702 at MYNTRA on ${on(1)}.`],
+    [0, 'cards@marigold.example', 'You used your card', `Rs 60.00 spent on your Marigold card ending 7702 at CHAI POINT on ${on(0)}.`],
+    [0, 'cards@marigold.example', 'Money back on your card', `A refund of Rs 799.00 from MYNTRA has been credited to your card ending 7702 on ${on(0)}.`],
+    [0, 'alerts@peepal.example', 'You used your card', `Rs 150.00 spent on your Peepal card ending 5512 at CITY METRO on ${on(0)}.`],
+    [3, 'billing@peepal.example', 'Your statement', `Statement for your card ending 5512.\n\nTotal amount due: Rs 2,480.00\n\nMinimum amount due: Rs 200.00\n\nPayment due date: ${on(-15)}`],
+    [4, 'cards@highway.example', 'Your fuel card statement is ready', 'The statement for your card ending 3358 is attached. Open it with your password.'],
+  ]
+  takeMails(db, mails.map(([ago, from, subject, text], i) => ({ id: `demo:${i}`, from, subject, date: addDays(now, -ago), text })))
 }
 
 /** A year of an invented lunch box business, to show a second book. */

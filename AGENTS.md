@@ -34,6 +34,7 @@ npm run demo           # http://localhost:4321 with sample data
 ## Structure
 
 - `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
+- `server/mail.ts` reads the text of one bank mail. A new wording needs a sample with made up names and numbers in `tests/mail.test.ts`. `server/inbox.ts` keeps what was found until the person adds it.
 - `server/views.ts` computes the month, year and recurring views. Calculations shared with the front end are in `shared/`.
 - `web/src/browser/` is the demo without a server. `node.ts` stands in for the Node modules that `server/` imports, so add there anything new you import from Node.
 - `web/src/lib.ts`: `api()` calls the open book, `request()` calls the server directly.

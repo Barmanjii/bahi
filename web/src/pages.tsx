@@ -123,6 +123,7 @@ export function MonthPage({ route }: { route: Route }) {
   const running = month === setup.today.slice(0, 7)
   const notes = (
         <>
+          {running && setup.waiting > 0 && <p><b>{setup.waiting} new from your mail.</b> <button className="link" onClick={() => go('inbox')}>Check {setup.waiting === 1 ? 'it' : 'them'}</button></p>}
           {data.uncategorised > 0 && <p><b>{data.uncategorised} {data.uncategorised === 1 ? 'entry is' : 'entries are'} not sorted yet.</b> <button className="link" onClick={() => go('transactions', { month, category: 'none' })}>Sort {data.uncategorised === 1 ? 'it' : 'them'}</button></p>}
           {data.hiddenCardSpend > 0 && <p><b>{rupees(data.hiddenCardSpend)} of card bills paid, with no card statement loaded.</b> What those cards bought is missing from this page. <button className="link" onClick={() => open(<ImportStatement />)}>Add a card statement</button></p>}
           {data.moved.length > 0 && (
@@ -269,7 +270,7 @@ export function TransactionsPage({ route }: { route: Route }) {
   const filtered = now.month || now.account || now.category || now.q
   return (
     <>
-      <PageHead title="Transactions" />
+      <PageHead title="Transactions" tools={<button onClick={() => go('inbox')}>Inbox{setup.waiting > 0 && <b className="count">{setup.waiting}</b>}</button>} />
       <div className="filters">
         <input ref={search} type="search" placeholder="Search a name, note or amount" aria-label="Search" title="Press / to search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Month" value={now.month} onChange={(e) => go('transactions', { ...now, month: e.target.value })}>

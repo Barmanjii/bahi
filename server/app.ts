@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -12,6 +12,7 @@ import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSIO
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { readStatement, saveRows } from './importer.ts'
+import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
 import * as views from './views.ts'
 
 type Row = Record<string, unknown>
@@ -281,6 +282,34 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     return c.json({ ...saveRows(db, p.rows, account, file), skipped: p.skipped.length })
   })
   app.delete('/api/imports/:id', (c) => { run('DELETE FROM imports WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
+
+  app.get('/api/inbox', (c) => c.json(inbox(db)))
+  app.post('/api/inbox', async (c) => {
+    const b = await readBody(c)
+    const text = read.text(b, 'text', 'The text of the mail', 20_000)
+    const { found } = takeMails(db, [{ id: `pasted:${createHash('sha256').update(text).digest('hex')}`, from: 'Pasted by you', subject: 'Pasted mail', date: today(), text }])
+    if (!found) throw bad('No new payment or bill was found in that text.')
+    return c.json({ found })
+  })
+  app.post('/api/inbox/add', async (c) => {
+    const b = await readBody(c)
+    if (!Array.isArray(b.items) || b.items.length > 5000) throw bad('Choose what to add.')
+    return c.json(addFromInbox(db, b.items.map((i: Body) => ({ id: read.id(i ?? {}, 'id', 'a mail'), categoryId: maybe(i, 'categoryId', () => read.id(i, 'categoryId', 'a category')), again: i.again === true }))))
+  })
+  app.post('/api/inbox/skip', async (c) => {
+    const b = await readBody(c)
+    if (!Array.isArray(b.ids)) throw bad('Choose what to skip.')
+    const skip = db.prepare("UPDATE inbox SET state = 'skipped' WHERE id = ? AND state = 'new'")
+    for (const id of b.ids) skip.run(read.id({ id }, 'id', 'a mail'))
+    return c.json({ ok: true })
+  })
+  app.post('/api/inbox/account', async (c) => {
+    const b = await readBody(c)
+    const last4 = read.text(b, 'last4', 'The last four digits', 4), account = read.id(b, 'accountId', 'an account')
+    if (!/^\d{4}$/.test(last4)) throw bad('Enter only the last four digits.')
+    chooseAccount(db, last4, account)
+    return c.json({ ok: true })
+  })
 
   app.get('/api/export', (c) => {
     c.header('Content-Disposition', `attachment; filename="bahi-${id}-${today()}.json"`)

@@ -249,3 +249,35 @@ test('a repeating charge can be moved to another group', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'See its entries' }).click()
   await expect(page.getByLabel('Search')).toHaveValue('Spotify')
 })
+
+test('mails can be pasted, and what they say sorted, added and skipped', async ({ page }, info) => {
+  // One server answers every project in turn, so each one brings mails of its own.
+  const n = 1 + ['laptop', 'laptop dark', 'phone'].indexOf(info.project.name), digits = `900${n}`
+  const row = (name: string) => page.locator('.inbox li').filter({ hasText: name })
+  const paste = async (text: string) => {
+    await page.getByRole('button', { name: 'Paste a mail' }).click()
+    await page.getByLabel("The bank's mail").fill(text)
+    await dialog(page).getByRole('button', { name: 'Read it' }).click()
+  }
+  await page.goto('/#/inbox')
+  await paste('Hello there.')
+  await expect(dialog(page)).toContainText('No new payment or bill was found')
+  await page.keyboard.press('Escape')
+  for (const [shop, amount, card] of [[`Bakery ${'xyz'[n - 1]}`, 70 + n, '7702'], [`Florist ${'xyz'[n - 1]}`, 80 + n, '7702'], [`Tailor ${'xyz'[n - 1]}`, 90 + n, digits]]) {
+    await paste(`Rs ${amount}.00 spent on your card ending ${card} at ${shop}. Thank you.`)
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(row(String(shop))).toContainText(String(amount))
+  }
+  const [bakery, florist, tailor] = ['Bakery', 'Florist', 'Tailor'].map((s) => `${s} ${'xyz'[n - 1]}`)
+  await page.getByLabel(`Category for ${bakery}`).selectOption({ label: 'Groceries' })
+  await row(bakery).getByRole('button', { name: 'Add' }).click()
+  await expect(row(bakery)).toHaveCount(0)
+  await row(florist).getByRole('button', { name: 'Skip' }).click()
+  await expect(row(florist)).toHaveCount(0)
+  await page.locator('.inbox').filter({ hasText: `Ending ${digits}` }).getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
+  await expect(page.getByLabel(`Category for ${tailor}`)).toBeVisible()
+
+  await page.goto(`/#/transactions?q=${bakery}`)
+  await expect(page.locator('.entries li')).toHaveCount(1)
+  await expect(page.locator('.entries li')).toContainText('Groceries')
+})

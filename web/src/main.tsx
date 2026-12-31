@@ -14,6 +14,7 @@ import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { CardPage } from './cards.tsx'
+import { InboxPage } from './inbox.tsx'
 import { LoansPage } from './loans.tsx'
 import { RepeatingPage } from './repeating.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
@@ -28,6 +29,7 @@ const NAV = [
   ['month', 'Month', 'Month', 'M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4'],
   ['year', 'Year', 'Year', 'M4 20h16M7 20v-8M12 20V5M17 20v-5'],
   ['transactions', 'Transactions', 'Entries', 'M4 7h16M4 12h16M4 17h10'],
+  ['inbox', 'Inbox', '', 'M4 5h16v14H4zM4 13h5l1.500 2.500h3L15 13h5'],
   ['accounts', 'Cards and accounts', 'Cards', 'M3 6h18v12H3zM3 10h18M6.5 14.5h4'],
   ['repeating', 'Repeating charges', 'Repeat', 'M19 8A8 8 0 0 0 5 8.5M5 4v4.5h4.500M5 16a8 8 0 0 0 14-.5M19 20v-4.500h-4.500'],
   ['loans', 'Loans', 'Loans', 'M4 20h16M5 9.500h14L12 4zM7 10v7M12 10v7M17 10v7'],
@@ -39,8 +41,9 @@ interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; tur
 /** One open book. */
 function App({ books, book, reload, turnTo }: AppProps) {
   const route = useRoute()
-  // A card's own page belongs to Cards and accounts.
+  // A card's own page belongs to Cards and accounts. On phones the inbox has no place of its own, so Entries stays lit.
   const at = route.page === 'card' ? 'accounts' : route.page
+  const onPhone = at === 'inbox' ? 'transactions' : at
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [note, setNote] = useState<Note | null>(null)
@@ -56,14 +59,14 @@ function App({ books, book, reload, turnTo }: AppProps) {
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
-    repeating: <RepeatingPage />, loans: <LoansPage />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
+    repeating: <RepeatingPage />, loans: <LoansPage />, inbox: <InboxPage />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
     <LedgerContext value={ledger}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       <nav className="spine" aria-label="Main">
         <button className="brand" aria-label={`${book.name}. Your books`} onClick={() => setDialog(<BookShelf />)}><Mini look={book.look} /><span>{book.name}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>
-        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p}><a href={`#/${p}`} aria-label={label} aria-current={at === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span><span className="brief">{brief}</span></a></li>)}</ul>
+        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p} className={brief ? undefined : 'wide-only'}><a href={`#/${p}`} aria-label={p === 'inbox' && ledger.setup.waiting ? `Inbox, ${ledger.setup.waiting} waiting` : label} aria-current={at === p ? 'page' : undefined} data-near={onPhone === p || undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span>{p === 'inbox' && ledger.setup.waiting > 0 && <b className="count">{ledger.setup.waiting}</b>}<span className="brief">{brief}</span></a></li>)}</ul>
         <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
         <div className="spine-actions">
           <button onClick={() => setDialog(<ImportStatement />)}><span className="full">Add statement</span><span className="brief">+ Statement</span></button>

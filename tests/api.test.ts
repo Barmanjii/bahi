@@ -30,6 +30,70 @@ const CSV = `Date,Account,Description,Amount,Category
 2026-11-06,Home Bank,Loan money,50000,Loan repayments
 2026-11-07,Home Bank,Loan EMI,-3000,Loan repayments`
 
+const alert = (rupees: string, shop: string, on: string, last4 = '4821') => ({ text: `Rs ${rupees} spent on your card ending ${last4} at ${shop} on ${on}. Thank you.` })
+
+test('a payment from a mail waits in the inbox, is added once, and is not doubled by the statement', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem card', kind: 'card', last4: '4821' })
+  const now = today(), dmy = now.split('-').reverse().join('-')
+  assert.deepEqual((await call('POST', '/api/inbox', alert('250.00', 'DOSA CORNER', dmy))).json, { found: 1 })
+  assert.equal((await call('POST', '/api/inbox', alert('250.00', 'DOSA CORNER', dmy))).status, 400)
+  assert.equal((await call('GET', '/api/setup')).json.waiting, 1)
+  const [item] = (await call('GET', '/api/inbox')).json
+  assert.deepEqual([item.who, item.amount, item.have], ['Dosa Corner', -25000, null])
+  assert.deepEqual((await call('POST', '/api/inbox/add', { items: [{ id: item.id }] })).json, { added: 1 })
+  assert.deepEqual((await call('POST', '/api/inbox/add', { items: [{ id: item.id }] })).json, { added: 0 })
+
+  // The statement dates it two days later. It has a second, equal payment that no mail told about.
+  const csv = `Date,Account,Description,Amount\n${addDays(now, 2)},Neem card,POS DOSA CORNER 991,-250\n${addDays(now, 2)},Neem card,POS DOSA CORNER 991,-250`
+  assert.deepEqual((await call('POST', '/api/import', { text: csv })).json, { added: 1, already: 1, skipped: 0 })
+  assert.deepEqual((await call('POST', '/api/import', { text: csv })).json, { added: 0, already: 2, skipped: 0 })
+  assert.equal((await call('GET', '/api/transactions')).json.count, 2)
+})
+
+test('a mail about a payment that a statement brought first is marked, and can still be added', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem card', kind: 'card', last4: '4821' })
+  const now = today(), dmy = now.split('-').reverse().join('-')
+  await call('POST', '/api/import', { text: `Date,Account,Description,Amount\n${now},Neem card,DOSA CORNER,-250` })
+  await call('POST', '/api/inbox', alert('250.00', 'DOSA CORNER', dmy))
+  await call('POST', '/api/inbox', { text: `${alert('250.00', 'DOSA CORNER', dmy).text} Bye.` })
+  // One entry can only answer for one mail.
+  const items = (await call('GET', '/api/inbox')).json
+  assert.deepEqual(items.map((i: any) => i.have === null).sort(), [false, true])
+  const same = items.find((i: any) => i.have !== null)
+  assert.deepEqual((await call('POST', '/api/inbox/add', { items: [{ id: same.id, again: true }] })).json, { added: 1 })
+  assert.equal((await call('GET', '/api/transactions')).json.count, 2)
+})
+
+test('digits that are not known yet can be tied to an account, now and for later mails', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem Bank', kind: 'bank', last4: '1190' })
+  const id = (await call('GET', '/api/setup')).json.accounts[0].id, dmy = today().split('-').reverse().join('-')
+  await call('POST', '/api/inbox', alert('90', 'CITY METRO', dmy, '5512'))
+  assert.equal((await call('GET', '/api/inbox')).json[0].accountId, null)
+  assert.equal((await call('POST', '/api/inbox/account', { last4: '55', accountId: id })).status, 400)
+  await call('POST', '/api/inbox/account', { last4: '5512', accountId: id })
+  await call('POST', '/api/inbox', alert('91', 'CITY METRO', dmy, '5512'))
+  const items = (await call('GET', '/api/inbox')).json
+  assert.deepEqual(items.map((i: any) => i.accountId), [id, id])
+  await call('POST', '/api/inbox/skip', { ids: [items[0].id] })
+  assert.equal((await call('GET', '/api/inbox')).json.length, 1)
+  assert.equal((await call('GET', '/api/setup')).json.accounts[0].last4, '1190')
+})
+
+test('a bill from a mail joins the card, and the same bill is not added twice', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem card', kind: 'card', last4: '4821' })
+  const due = addDays(today(), 15), text = `Statement for card ending 4821.\n\nTotal amount due: Rs 2,480.00\n\nPayment due date: ${due.split('-').reverse().join('/')}`
+  await call('POST', '/api/inbox', { text })
+  const [bill] = (await call('GET', '/api/inbox')).json
+  assert.deepEqual((await call('POST', '/api/inbox/add', { items: [{ id: bill.id }, { id: bill.id }] })).json, { added: 1 })
+  assert.deepEqual((await call('GET', '/api/setup')).json.bills.map((b: any) => [b.total, b.dueDate]), [[248000, due]])
+  await call('POST', '/api/inbox', { text: `Reminder. ${text}` })
+  assert.notEqual((await call('GET', '/api/inbox')).json[0].have, null)
+})
+
 test('loading a file twice adds nothing, and equal charges on one day both stay', async () => {
   const { call } = fresh()
   assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 8, already: 0, skipped: 0 })
@@ -241,11 +305,11 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 6)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 7)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })
