@@ -1,16 +1,32 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, daysIn } from '../../shared/dates.ts'
 import { leftOn, schedule } from '../../shared/loan.ts'
-import type { Loan, MonthView, YearView } from '../../shared/types.ts'
+import type { Loan, MonthView } from '../../shared/types.ts'
 import { Pen } from './book.tsx'
 import { useWidth } from './charts.tsx'
-import { day, monthName, monthShort, rupees } from './lib.ts'
+import { day, monthShort, rupees } from './lib.ts'
 import { useLedger } from './ui.tsx'
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** One place on the thread. `say` is what the line above it reads out. */
-export interface Point { label: string; value: number; stitch: number; ahead: boolean; say: string; names?: string[] }
+export interface Point { label: string; value: number; ahead: boolean; say: string; names?: string[]
+  /** Written under the thread at this place. */
+  tick?: string
+  /** A payment still to come, shown as a knot. */
+  knot?: boolean
+}
+
+/** A smooth line through every point that never rises above or dips below the two points it joins. */
+function curve(at: [number, number][]): string {
+  const slope = at.slice(1).map(([x, y], i) => (y - at[i][1]) / (x - at[i][0]))
+  const lean = at.map((_, i) => { const a = slope[i - 1] ?? 0, b = slope[i] ?? 0; return a * b <= 0 ? 0 : (2 * a * b) / (a + b) })
+  return at.map(([x, y], i) => {
+    if (!i) return `M${x} ${y}`
+    const [px, py] = at[i - 1], third = (x - px) / 3
+    return `C${px + third} ${py + lean[i - 1] * third} ${x - third} ${y - lean[i] * third} ${x} ${y}`
+  }).join('')
+}
 
 /**
  * A gold thread sewn up to now, where the pen rests, then dots for what is still ahead.
@@ -36,21 +52,17 @@ export function Thread({ points, name, now: nowLabel, after }: { points: Point[]
   }, [])
 
   const now = Math.max(0, points.findLastIndex((p) => !p.ahead)), last = points.length - 1, ahead = now < last
-  const H = W < 600 ? 200 : 246, T = 34, B = 74, edge = 14
+  const H = W < 600 ? 186 : 222, T = 34, B = 60, edge = 14
   const low = Math.min(...points.map((p) => p.value)), high = Math.max(...points.map((p) => p.value))
   const X = (i: number) => edge + ((W - 2 * edge) * i) / Math.max(1, last)
   const Y = (v: number) => T + (H - T - B) * (high === low ? 0.5 : 1 - (v - low) / (high - low))
-  const path = (from: number, to: number) => points.slice(from, to + 1).map((p, n) => {
-    const x = X(from + n), y = Y(p.value)
-    if (!n) return `M${x} ${y}`
-    const mid = (X(from + n - 1) + x) / 2
-    return `C${mid} ${Y(points[from + n - 1].value)} ${mid} ${y} ${x} ${y}`
-  }).join('')
-  const most = Math.max(...points.map((p) => p.stitch), 1)
+  const path = (from: number, to: number) => curve(points.slice(from, to + 1).map((p, n) => [X(from + n), Y(p.value)]))
   const at = Math.min(on ?? now, last), seen = points[at]
   const reach = sewn * now, step = Math.floor(reach), part = reach - step, next = points[step + 1] ?? points[step]
   const x = X(reach), y = Y(points[step].value + (next.value - points[step].value) * part * part * (3 - 2 * part))
   const gold = path(0, now)
+  // The label for now wins, and any other label too close to it is left out.
+  const ticks = points.flatMap((p, i) => (i === now && nowLabel) || (p.tick && !(nowLabel && Math.abs(X(i) - X(now)) < 52)) ? [i] : [])
   const pen = book.look.pen === 'none' ? 'fountain' : book.look.pen
 
   return (
@@ -58,15 +70,12 @@ export function Thread({ points, name, now: nowLabel, after }: { points: Point[]
       <p className="readout"><b>{seen.label}</b> {seen.say}{!!seen.names?.length && <i>{seen.names.join(', ')}</i>}</p>
       <svg viewBox={`0 0 ${W} ${H}`} height={H} aria-hidden="true">
         <defs><clipPath id={clip}><rect x="0" y="-20" width={x} height={H + 40} /></clipPath></defs>
-        {points.map((p, i) => p.stitch > 0 && <line key={p.label} className={p.ahead ? 'stitch ahead' : 'stitch'} x1={X(i)} x2={X(i)} y1={H - 22} y2={H - 22 - Math.max(2, (p.stitch / most) * 30)} />)}
         {ahead && <path className="ahead" d={path(now, last)} />}
-        <g clipPath={`url(#${clip})`}><path className="shade" d={gold} /><path className="gold" d={gold} /></g>
-        {points.map((p, i) => p.ahead && p.stitch > 0 && <circle key={p.label} className="knot" cx={X(i)} cy={Y(p.value)} r="4.5" />)}
-        {on !== null && <g className="mark"><line x1={X(at)} x2={X(at)} y1={T - 16} y2={H - 22} /><circle cx={X(at)} cy={Y(seen.value)} r="6" /></g>}
-        <text x={X(0)} y={H - 4}>{points[0].label}</text>
-        {ahead && nowLabel && X(now) > 110 && X(last) - X(now) > 130 && <text x={X(now)} y={H - 4} textAnchor="middle" className="today">{nowLabel}</text>}
-        <text x={X(last)} y={H - 4} textAnchor="end">{points[last].label}</text>
-        {after && sewn === 1 && <text className="after" x={X(last)} y={Math.min(H - 52, Y(points[last].value) + 24)} textAnchor="end">{after}</text>}
+        <g clipPath={`url(#${clip})`}><path className="gold" d={gold} /></g>
+        {points.map((p, i) => p.knot && <circle key={p.label} className="knot" cx={X(i)} cy={Y(p.value)} r="4.5" />)}
+        {on !== null && <g className="mark"><line x1={X(at)} x2={X(at)} y1={T - 16} y2={H - 26} /><circle cx={X(at)} cy={Y(seen.value)} r="6" /></g>}
+        {ticks.map((i) => <text key={i} x={X(i)} y={H - 4} textAnchor={i === 0 ? 'start' : i === last ? 'end' : 'middle'} className={i === now && nowLabel ? 'today' : ''}>{i === now && nowLabel ? nowLabel : points[i].tick}</text>)}
+        {after && sewn === 1 && <text className="after" x={X(last)} y={Math.min(H - 30, Y(points[last].value) + 23)} textAnchor="end">{after}</text>}
       </svg>
       {on === null && <span className={x > W - 90 ? 'needle flip' : 'needle'} style={{ transform: `translate(${x}px, ${y}px)` }}><Pen kind={pen} /></span>}
       <input type="range" min="0" max={last} value={at} aria-label={name} aria-valuetext={`${seen.label}, ${seen.say}`}
@@ -76,25 +85,26 @@ export function Thread({ points, name, now: nowLabel, after }: { points: Point[]
   )
 }
 
-/** Money in the bank each day of a month and, for the current month, what each due will leave. */
+/** Money in the bank on each day of a month and, for the current month, what is left after each payment still due in it. */
 export function MonthThread({ view }: { view: MonthView }) {
   const { setup } = useLedger()
   const points = useMemo(() => {
     const all: Point[] = []
     if (!view.bank.length) return all
-    const add = (date: string, value: number, came: number, went: number, names: string[], ahead: boolean) => all.push({
-      label: day(date, setup.today), value, stitch: went, ahead, names,
-      say: `${rupees(value)} in the bank${came ? `, ${rupees(came)} in` : ''}${went ? `, ${rupees(went)} ${ahead ? 'to pay' : 'out'}` : ''}`,
-    })
-    const first = view.bank[0]
-    add(addDays(`${view.month}-01`, -1), first.balance - first.in + first.out, 0, 0, [], false)
+    const end = `${view.month}-${daysIn(view.month)}`
+    const add = (date: string, value: number, came: number, went: number, names: string[], ahead: boolean) => {
+      const n = Number(date.slice(8))
+      all.push({
+        label: day(date, setup.today), value, ahead, names, knot: ahead && went > 0, tick: date === end || (n % 7 === 1 && n < 29) ? String(n) : undefined,
+        say: `${rupees(value)} in the bank${came ? `, ${rupees(came)} in` : ''}${went ? `, ${rupees(went)} ${ahead ? 'to pay' : 'out'}` : ''}`,
+      })
+    }
     view.bank.forEach((d, i) => add(addDays(`${view.month}-01`, i), d.balance, d.in, d.out, d.top ? [d.top] : [], false))
     if (view.month !== setup.today.slice(0, 7)) return all
     let left = view.bank.at(-1)!.balance
-    for (let n = 1; n <= 31; n++) {
-      const date = addDays(setup.today, n)
+    for (let date = addDays(setup.today, 1), n = 0; date <= end; date = addDays(date, 1), n++) {
       // Anything late or due today is taken as paid tomorrow. Charges on a card wait for that card's bill.
-      const dues = view.dues.filter((d) => !d.onCard && (d.date === date || (n === 1 && d.date <= setup.today)))
+      const dues = view.dues.filter((d) => !d.onCard && (d.date === date || (!n && d.date <= setup.today)))
       const out = dues.reduce((s, d) => s + d.amount, 0)
       left -= out
       add(date, left, 0, out, dues.map((d) => d.name), true)
@@ -103,20 +113,7 @@ export function MonthThread({ view }: { view: MonthView }) {
   }, [view, setup.today])
   if (!points.length) return <p className="thread-none">Set an opening balance on a bank account to see your money run through the month here.</p>
   const end = points.at(-1)!
-  return <Thread points={points} name="Day" now="Today" after={end.ahead ? `${rupees(end.value)} after what is due` : undefined} />
-}
-
-/** What has been kept, added up month by month. */
-export function YearThread({ view }: { view: YearView }) {
-  const points: Point[] = []
-  let kept = 0
-  for (const m of view.months) {
-    if (!m.hasData) continue
-    const left = m.in - m.spend - m.loan - m.invest
-    kept += left
-    points.push({ label: monthName(m.month), value: kept, stitch: 0, ahead: false, say: `${rupees(kept)} kept so far, ${rupees(Math.abs(left))} ${left < 0 ? 'more went out than came in' : 'left'} this month` })
-  }
-  return points.length > 1 ? <Thread points={points} name="Month" /> : null
+  return <Thread points={points} name="Day" now="Today" after={end.ahead ? `${rupees(end.value)} by ${end.label}` : undefined} />
 }
 
 /** Everything owed, month by month, from the first loan until the last one ends. */
@@ -131,10 +128,11 @@ export function LoansThread({ loans }: { loans: Loan[] }) {
     for (let m = from < now ? from : now; m <= to || m <= now; m = addMonths(m, 1)) {
       const date = m === now ? setup.today : `${m}-${daysIn(m)}`
       const value = rows.reduce((s, { l, plan }) => s + (addMonths(l.firstDue.slice(0, 7), -1) > m ? 0 : leftOn(l, l.payments, plan, date)), 0)
-      all.push({ label: `${monthShort(m)} ${m.slice(0, 4)}`, value, stitch: 0, ahead: m > now, say: `${rupees(value)} ${m > now ? 'will be left' : 'owed'}` })
+      all.push({ label: `${monthShort(m)} ${m.slice(0, 4)}`, value, ahead: m > now, say: `${rupees(value)} ${m > now ? 'will be left' : 'owed'}` })
     }
     return all
   }, [loans, setup.today])
+  points.forEach((p, i) => { if (i === 0 || i === points.length - 1) p.tick = p.label })
   return points.length > 2 ? <Thread points={points} name="Month" now="Now" after={points.at(-1)!.ahead ? `Clear by ${points.at(-1)!.label}` : undefined} /> : null
 }
 

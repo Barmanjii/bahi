@@ -1,14 +1,18 @@
 import { expect, test } from '@playwright/test'
 
-test('the month thread can be read with the keyboard, and shows what is left after dues', async ({ page }) => {
+test('the month thread can be read with the keyboard, and shows what is left at the end of the month', async ({ page }) => {
   await page.goto('/#/month')
   const day = page.getByRole('slider', { name: 'Day' })
   const today = await day.getAttribute('aria-valuetext')
   await day.focus()
-  for (let i = 0; i < 12; i++) await day.press('ArrowRight')
+  for (let i = 0; i < 12; i++) await day.press('ArrowLeft')
   await expect(day).not.toHaveAttribute('aria-valuetext', today!)
   await expect(page.locator('.readout')).toContainText('in the bank')
-  await expect(page.locator('.thread .after')).toContainText('after what is due')
+  const date = new Date(), last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  // On the last day nothing of the month is still ahead.
+  if (date.getDate() === last) await expect(page.locator('.thread .after')).toHaveCount(0)
+  else await expect(page.locator('.thread .after')).toContainText(` by ${last} `)
+  await expect(day).toHaveAttribute('max', String(last - 1))
 })
 
 test('moving to another month redraws the thread', async ({ page }) => {
@@ -17,12 +21,11 @@ test('moving to another month redraws the thread', async ({ page }) => {
   await page.getByRole('button', { name: 'Earlier month' }).click()
   await expect(title).not.toHaveText(before!)
   await expect(page.locator('.thread .after')).toHaveCount(0)
+  await expect(page.locator('.dues')).toHaveCount(0)
   await expect(page.locator('.leaf')).toHaveCount(0)
 })
 
-test('the year and loans have their own threads', async ({ page }) => {
-  await page.goto('/#/year')
-  await expect(page.getByRole('slider', { name: 'Month' })).toHaveAttribute('aria-valuetext', /kept so far/)
+test('loans have their own thread', async ({ page }) => {
   await page.goto('/#/loans')
   await expect(page.locator('.thread .after')).toContainText('Clear by')
 })
