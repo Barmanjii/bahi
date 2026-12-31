@@ -73,6 +73,8 @@ export function addFromInbox(db: DatabaseSync, chosen: { id: number; categoryId:
     let added = 0
     for (const { id, categoryId, again } of chosen) {
       const i = waiting.get(id)
+      // The same one named twice is written once.
+      waiting.delete(id)
       if (!i || i.accountId === null || i.kind === 'unread') continue
       if (i.have !== null && !again) { done.run(i.kind === 'entry' ? i.have : null, id); continue }
       if (i.kind === 'bill') { bill.run(i.accountId, i.receivedOn, i.dueOn, i.amount, i.minimum); done.run(null, id) }

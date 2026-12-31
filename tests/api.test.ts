@@ -88,7 +88,7 @@ test('a bill from a mail joins the card, and the same bill is not added twice', 
   const due = addDays(today(), 15), text = `Statement for card ending 4821.\n\nTotal amount due: Rs 2,480.00\n\nPayment due date: ${due.split('-').reverse().join('/')}`
   await call('POST', '/api/inbox', { text })
   const [bill] = (await call('GET', '/api/inbox')).json
-  await call('POST', '/api/inbox/add', { items: [{ id: bill.id }] })
+  assert.deepEqual((await call('POST', '/api/inbox/add', { items: [{ id: bill.id }, { id: bill.id }] })).json, { added: 1 })
   assert.deepEqual((await call('GET', '/api/setup')).json.bills.map((b: any) => [b.total, b.dueDate]), [[248000, due]])
   await call('POST', '/api/inbox', { text: `Reminder. ${text}` })
   assert.notEqual((await call('GET', '/api/inbox')).json[0].have, null)
