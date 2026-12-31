@@ -14,10 +14,11 @@ import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { CardPage } from './cards.tsx'
+import { RepeatingPage } from './repeating.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
 import { currentBook, inside, request, setCurrentBook, useData, useRoute } from './lib.ts'
 import { InsurancePage } from './policies.tsx'
-import { AccountsPage, AppsPage, LoansPage, MonthPage, TransactionsPage, YearPage } from './pages.tsx'
+import { AccountsPage, LoansPage, MonthPage, TransactionsPage, YearPage } from './pages.tsx'
 import { SettingsPage } from './settings.tsx'
 import { LedgerContext, Problem } from './ui.tsx'
 
@@ -54,7 +55,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
-    repeating: <AppsPage />, loans: <LoansPage />, insurance: <InsurancePage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
+    repeating: <RepeatingPage />, loans: <LoansPage />, insurance: <InsurancePage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
     <LedgerContext value={ledger}>

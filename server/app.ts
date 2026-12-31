@@ -7,6 +7,7 @@ import { emiFor } from '../shared/loan.ts'
 import { MONTHS } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { Mapping, PolicyEvery } from '../shared/types.ts'
+import { GROUPS } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
@@ -57,6 +58,12 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
 
   app.get('/api/setup', (c) => c.json(views.setup(db, demo)))
   app.get('/api/apps', (c) => c.json(views.apps(db)))
+  app.put('/api/repeating', async (c) => {
+    const b = await readBody(c)
+    db.prepare('INSERT INTO repeating (merchant, kind) VALUES (?, ?) ON CONFLICT(merchant) DO UPDATE SET kind = excluded.kind')
+      .run(read.text(b, 'merchant', 'The charge'), read.oneOf(b, 'group', Object.keys(GROUPS), 'The group'))
+    return c.json({ ok: true })
+  })
   app.get('/api/month/:month', (c) => {
     if (!isDate(`${c.req.param('month')}-01`)) throw bad('Use a month such as 2026-12.')
     return c.json(views.month(db, c.req.param('month')))

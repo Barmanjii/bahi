@@ -3,6 +3,8 @@ import { cardYear } from '../shared/cards.ts'
 import { addDays, addMonths, addMonthsToDate, daysBetween, daysIn, today } from '../shared/dates.ts'
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
+import { guessGroup } from '../shared/repeating.ts'
+import type { Group } from '../shared/repeating.ts'
 import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 
 type Row = Record<string, unknown>
@@ -239,8 +241,8 @@ export function year(db: DatabaseSync, y: string, first = 1): YearView {
 export function apps(db: DatabaseSync): AppRow[] {
   const now = today()
   const rows = db.prepare(`
-    SELECT t.merchant, t.account_id, t.category_id, t.date, -t.amount AS amount FROM transactions t
-    LEFT JOIN categories c ON c.id = t.category_id
+    SELECT t.merchant, t.account_id, t.category_id, t.date, -t.amount AS amount, c.name AS category, c.kind, r.kind AS chosen FROM transactions t
+    LEFT JOIN categories c ON c.id = t.category_id LEFT JOIN repeating r ON r.merchant = t.merchant
     WHERE t.amount < 0 AND coalesce(c.kind, 'spend') IN ('spend', 'invest') ORDER BY t.date`).all() as Row[]
   const groups = new Map<string, Row[]>()
   for (const r of rows) {
@@ -256,6 +258,7 @@ export function apps(db: DatabaseSync): AppRow[] {
     const latest = g.at(-1)!
     out.push({
       merchant: String(latest.merchant), accountId: Number(latest.account_id), categoryId: num(latest.category_id), ...pattern,
+      group: (text(latest.chosen) ?? guessGroup(String(latest.merchant), text(latest.category), text(latest.kind) as CategoryKind | null)) as Group,
       paidThisYear: g.filter((r) => String(r.date) > addDays(now, -365)).reduce((s, r) => s + Number(r.amount), 0),
     })
   }

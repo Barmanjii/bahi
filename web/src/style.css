@@ -231,15 +231,18 @@ dt { color: var(--ink-2); }
 .bill-rows .bare:hover, .dues .what a:hover { text-decoration: underline; } .dues .what a { color: inherit; text-decoration-color: var(--crease); text-underline-offset: 3px; }
 
 /* Repeating charges */
-.app-map { columns: 2 380px; column-gap: 28px; }
-.app-group { break-inside: avoid; margin-bottom: 28px; background: var(--page); border-radius: 3px; box-shadow: var(--shadow); padding: 18px 22px 8px; }
+.app-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; align-items: start; }
+.app-group { background: var(--page); border-radius: 3px; box-shadow: var(--shadow); padding: 18px 22px 8px; }
 .app-group h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; border-bottom: 3px double var(--crease); }
+.app-group .hint { margin: 8px 0 4px; }
 .app-group li + li { border-top: 1px solid var(--crease); }
-.app { width: calc(100% + 20px); margin: 0 -10px; padding: 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 16px; text-align: left; border-radius: 4px; }
+.app { width: calc(100% + 20px); margin: 0 -10px; padding: 10px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; text-align: left; border-radius: 8px; }
 .app-name { font-weight: 600; }
 .app small { display: block; font-weight: 400; }
 .app-cost { text-align: right; font-weight: 600; }
-.moved-up, .moved-down { grid-column: 1 / -1; font-size: 15px; }
+.moved-up, .moved-down { grid-column: 2 / -1; font-size: 15px; }
+.charge { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .charge strong { font: 700 30px/1.2 var(--hand); color: var(--pen); }
+.dialog-page .facts { grid-template-columns: 1fr 1fr; margin: 16px 0; } .charge-group { margin-bottom: 8px; }
 .moved-up { color: var(--alert); }
 .moved-down { color: var(--in); }
 
@@ -605,7 +608,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   dialog[open] { animation: lift .28s cubic-bezier(.2, .9, .3, 1); } dialog[open]::backdrop { animation: dim .2s ease-out; }
   .slip { animation: slip-in .2s ease-out; }
   .entries li { animation: jot .32s calc(var(--n) * 28ms) cubic-bezier(.2, .8, .3, 1) backwards; }
-  .entries li:is(:hover, :focus-within) .sticker { animation: wiggle .5s ease-in-out; }
+  .entries li:is(:hover, :focus-within) .sticker, .app:is(:hover, :focus-visible) .sticker { animation: wiggle .5s ease-in-out; }
   .slip-emoji { animation: pop .6s .75s cubic-bezier(.3, 1.6, .5, 1) backwards; }
   .slip-ink { animation: ink .9s .15s cubic-bezier(.35, .1, .5, 1) both; }
   .slip-pen { animation: along .9s .15s cubic-bezier(.35, .1, .5, 1) both; }

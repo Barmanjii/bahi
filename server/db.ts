@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS card_points (
   side TEXT NOT NULL CHECK (side IN ('good','bad')), text TEXT NOT NULL, per_year INTEGER);
 CREATE TABLE IF NOT EXISTS card_uses (
   id INTEGER PRIMARY KEY, point_id INTEGER NOT NULL REFERENCES card_points(id) ON DELETE CASCADE, date TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS repeating (merchant TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('subscription','bill','sip')));
 CREATE TABLE IF NOT EXISTS policies (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('vehicle','health','life','other')),
   name TEXT NOT NULL, covers TEXT, insurer TEXT, number TEXT, helpline TEXT, note TEXT, cover INTEGER,
@@ -52,7 +53,7 @@ CREATE TABLE IF NOT EXISTS policies (
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
-export const TABLES = ['policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
+export const TABLES = ['repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
 /** Every template needs these, or card bills and transfers would be counted as spending. */
 const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved' }
@@ -83,10 +84,10 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 3
+export const VERSION = 4
 
 /** Tables that older backups do not have, with the version that brought them. */
-export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3 }
+export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4 }
 
 /** Opens a book, creating it with a template's categories when it is new. */
 export function openLedger(path: string, template: Template = 'personal'): DatabaseSync {

@@ -177,6 +177,17 @@ test('an April to March year picks up the right months', async () => {
   assert.equal(y.months.reduce((s: number, m: any) => s + m.spend, 0), 5000)
 })
 
+test('repeating charges are sorted into groups, and a choice made by hand stays through a backup', async () => {
+  const a = fresh(), b = fresh()
+  fillDemo(a.db)
+  const group = async (call: typeof a.call, merchant: string) => (await call('GET', '/api/apps')).json.find((r: any) => r.merchant === merchant)?.group
+  assert.deepEqual([await group(a.call, 'Netflix'), await group(a.call, 'Airtel'), await group(a.call, 'Index Fund SIP')], ['subscription', 'bill', 'sip'])
+  assert.equal((await a.call('PUT', '/api/repeating', { merchant: 'Airtel', group: 'nonsense' })).status, 400)
+  await a.call('PUT', '/api/repeating', { merchant: 'Airtel', group: 'subscription' })
+  assert.equal((await b.call('POST', '/api/restore', (await a.call('GET', '/api/export')).json)).status, 200)
+  assert.equal(await group(b.call, 'Airtel'), 'subscription')
+})
+
 test('demo data fills every screen', async () => {
   const { db, call } = fresh()
   fillDemo(db)
@@ -227,11 +238,11 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 3)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 4)
   again.close()
 })
 
