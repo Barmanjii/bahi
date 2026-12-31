@@ -58,7 +58,7 @@ export function inbox(db: DatabaseSync): InboxItem[] {
     return {
       id: Number(r.id), kind: r.kind as InboxItem['kind'], sender: String(r.sender), subject: String(r.subject), receivedOn: String(r.received_on),
       last4: text(r.last4), accountId: account, date: text(r.date), who, description: text(r.description), amount: num(r.amount),
-      minimum: num(r.minimum), dueOn: text(r.due_on), have,
+      minimum: num(r.minimum), dueOn: text(r.due_on), have, attached: r.kind !== 'entry' && String(r.mail_id).startsWith('gmail:'),
       categoryId: who === null ? null : num(sorted.get(who, who)!.id) ?? guess(r, who),
     }
   })

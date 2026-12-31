@@ -31,6 +31,7 @@ beforeEach(() => {
     assert.equal(url.origin, 'https://gmail.googleapis.com')
     if (url.pathname.endsWith('/profile')) return Response.json({ emailAddress: 'someone@example.com' })
     if (google.slow-- > 0) return Response.json({ error: { errors: [{ reason: 'rateLimitExceeded' }] } }, { status: 429 })
+    if (url.pathname.endsWith('/messages/b1/attachments/att-1')) return Response.json({ data: b64('%PDF made up') })
     const id = url.pathname.match(/\/messages\/(\w+)$/)?.[1]
     return Response.json(id ? google.messages.find((m) => m.id === id) : { messages: google.messages.map((m) => ({ id: m.id })) })
   })
@@ -93,6 +94,27 @@ test('mails from banks are read once, and others are left alone', async () => {
   assert.equal((await call('POST', 'gmail/read', {})).json.found, 0)
   assert.equal((await call('GET', 'inbox')).json.length, 0)
   assert.ok(google.asked.some((a) => /\/messages\?from:\(bank\.in OR .+\) after:\d+$/.test(a)))
+})
+
+test('the PDF of a statement mail is fetched when asked for, and only from mails that were read', async () => {
+  const { call, connect } = server()
+  await connect()
+  const html = '<p>The statement for your card ending 4821 is attached.</p>', mail = message('b1', 'cards@neem.bank.in', html)
+  mail.payload.headers[1].value = 'Your card statement'
+  const parts: object[] = mail.payload.parts
+  parts.push({ mimeType: 'application/octet-stream', filename: 'NOV.PDF', body: { attachmentId: 'att-1' } })
+  const plain = message('b2', 'cards@neem.bank.in', html)
+  plain.payload.headers[1].value = 'Your card statement'
+  google.messages = [mail, plain]
+  await call('POST', 'gmail/read', {})
+  const items = (await call('GET', 'inbox')).json
+  assert.deepEqual(items.map((i: any) => [i.kind, i.attached]), [['unread', true], ['unread', true]])
+  const results = await Promise.all(items.map((i: any) => call('GET', `inbox/${i.id}/pdf`)))
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 400])
+  assert.deepEqual(results.find((r) => r.status === 200)!.json, { name: 'NOV.PDF', data: Buffer.from('%PDF made up').toString('base64') })
+  await call('POST', 'inbox', { text: 'Statement ready. Total amount due: Rs 900.00. Rs 60.00 spent on your card ending 4821 at CHAI POINT.' })
+  const pasted = (await call('GET', 'inbox')).json.find((i: any) => i.sender === 'Pasted by you')
+  assert.equal((await call('GET', `inbox/${pasted.id}/pdf`)).status, 400)
 })
 
 test('when Google ends the connection the person is told, and disconnecting forgets the mailbox', async () => {

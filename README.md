@@ -68,7 +68,7 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 - You need your own Google key for now. The dialog has the steps. Google shows a warning because the key's app is not verified by them.
 - The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
 
-Alerts are read by wording, so some banks or mail types may not be recognised yet. Statements that come as PDF attachments are listed. Save the PDF and load it with **Add statement**.
+Alerts are read by wording, so some banks or mail types may not be recognised yet. A statement attached as a PDF can be opened from the Inbox with **Open its PDF**. Bahi fetches it from Gmail at that moment and does not keep the file.
 
 ## Importing statements
 

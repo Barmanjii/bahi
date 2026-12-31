@@ -107,7 +107,7 @@ async function get<T>(path: string, bearer: string): Promise<T | null> {
   }
 }
 
-interface Part { mimeType?: string; headers?: { name: string; value: string }[]; body?: { data?: string }; parts?: Part[]; filename?: string }
+interface Part { mimeType?: string; headers?: { name: string; value: string }[]; body?: { data?: string; attachmentId?: string }; parts?: Part[]; filename?: string }
 interface Message { id: string; internalDate: string; payload: Part }
 const bodies = (p: Part): string[] => [
   ...(p.body?.data && !p.filename && /^text\/(plain|html)/.test(p.mimeType ?? '') ? [textOf(Buffer.from(p.body.data, 'base64url').toString('utf8'), p.mimeType!.startsWith('text/html'))] : []),
@@ -163,6 +163,22 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
     save(db, { ...s, since: now.began, readAt: Date.now() })
   }
   return { found, left, total }
+}
+
+const partsOf = (p: Part): Part[] => [p, ...(p.parts ?? []).flatMap(partsOf)]
+/** Fetches the PDF attached to a mail that was read before. It is handed to the page and not kept. */
+export async function attachedPdf(db: DatabaseSync, mailId: string): Promise<{ name: string; data: string }> {
+  const s = saved(db)
+  if (!s) throw bad('Connect Gmail first.')
+  const now = live.get(db) ?? { total: 0, began: 0 }
+  live.set(db, now)
+  const bearer = await token(db, s, now), path = `messages/${encodeURIComponent(mailId.replace(/^gmail:/, ''))}`
+  const mail = await get<Message>(`${path}?format=full`, bearer)
+  if (!mail) throw bad('That mail is no longer in this mailbox.')
+  const part = partsOf(mail.payload).find((p) => /\.pdf$/i.test(p.filename ?? '') && p.body)
+  const data = part?.body?.data ?? (part?.body?.attachmentId && (await get<{ data: string }>(`${path}/attachments/${encodeURIComponent(part.body.attachmentId)}`, bearer))?.data)
+  if (!part || !data) throw bad('No PDF is attached to that mail. The bank may have put a link in it instead.')
+  return { name: part.filename!, data: Buffer.from(data, 'base64url').toString('base64') }
 }
 
 /** Forgets the mailbox, and asks Google to end the permission. What was already added to the book stays. */

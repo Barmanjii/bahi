@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
 import { asCsv, readPdf } from '../../shared/pdf.ts'
 import type { PdfStatement } from '../../shared/pdf.ts'
-import type { Account, Category, ImportPreview, Loan, LoanLine, Mapping, Transaction } from '../../shared/types.ts'
+import type { Account, Category, ImportPreview, InboxItem, Loan, LoanLine, Mapping, Transaction } from '../../shared/types.ts'
 import { api, day, go, rupees, toPaise } from './lib.ts'
 import { Locked, piecesOf } from './pdf.ts'
 import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
@@ -272,12 +272,12 @@ function PdfCheck({ rows, wrong }: PdfStatement) {
 }
 
 /** Load a statement: choose, check what was read, then save. */
-export function ImportStatement() {
+export function ImportStatement({ mail }: { mail?: InboxItem }) {
   const { setup, changed, say, close } = useLedger()
   const [text, setText] = useState('')
   const [file, setFile] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
-  const [account, setAccount] = useState(String(setup.accounts[0]?.id ?? ''))
+  const [account, setAccount] = useState(String(mail?.accountId ?? setup.accounts[0]?.id ?? ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [locked, setLocked] = useState<{ bytes: Uint8Array; name: string } | null>(null)
@@ -298,6 +298,15 @@ export function ImportStatement() {
     }
     setBusy(false)
   }
+  // Opened from a mail, so its attachment is fetched right away.
+  useEffect(() => {
+    if (!mail) return
+    setBusy(true)
+    void attempt(async () => {
+      const { name, data } = await api<{ name: string; data: string }>(`inbox/${mail.id}/pdf`)
+      await readPdfFile(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), name)
+    }, setError).then(() => setBusy(false))
+  }, [])
   const look = async (t: string, mapping?: Mapping) => {
     setError('')
     try { setPreview(await api<Preview>('import/preview', 'POST', { text: t, mapping })) } catch (e) { setError((e as Error).message) }
@@ -320,6 +329,7 @@ export function ImportStatement() {
         <Field label={`Password of ${locked.name}`} hint="The mail that came with it says what it is. It is used once on this computer and not kept."><input name="password" type="password" required autoFocus autoComplete="off" /></Field>
         <button className="primary" disabled={busy}>Open</button>
       </form>}
+      {mail && busy && !preview && <p className="hint loan-headings" role="status">Getting the statement from your mail</p>}
       {error && <Problem text={error} />}
       {preview && m && <>
         <p className="lead">{preview.total.toLocaleString('en-IN')} entries found{preview.skipped.length > 0 && `, ${preview.skipped.length}${preview.skipped.length === 50 ? ' or more' : ''} lines without a date or amount left out`}.</p>
@@ -345,6 +355,7 @@ export function ImportStatement() {
           setBusy(true)
           try {
             const r = await api<{ added: number; already: number }>('import', 'POST', { text, file, mapping: m, accountId: m.account === null ? Number(account) : null })
+            if (mail?.kind === 'unread') await api('inbox/skip', 'POST', { ids: [mail.id] })
             changed(); close()
             say(`${r.added.toLocaleString('en-IN')} entries added${r.already ? `, ${r.already.toLocaleString('en-IN')} were already here` : ''}`)
             go('month')
