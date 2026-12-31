@@ -17,11 +17,36 @@ export const SENDERS = ['bank.in', 'hdfcbank.net', 'hdfcbank.com', 'icicibank.co
 export const fromBank = (address: string) => SENDERS.some((s) => new RegExp(`[@.]${s.replaceAll('.', '\\.')}$`, 'i').test(address))
 
 const NAMED: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rupee: '₹' }
+/** The words of an HTML page, with a blank line after each paragraph or table row. */
+function wordsOf(html: string): string {
+  const [first, ...pieces] = html.replace(/\s+/g, ' ').split('<')
+  let out = first, until = ''
+  // Each piece starts inside a tag. Styles, scripts and comments are skipped up to where they close.
+  for (const piece of pieces) {
+    if (until) {
+      const end = piece.toLowerCase().indexOf(until)
+      if (end < 0) continue
+      out += ` ${piece.slice(piece.indexOf('>', end) + 1)}`
+      until = ''
+      continue
+    }
+    if (piece.startsWith('!--')) {
+      const end = piece.indexOf('-->')
+      if (end < 0) until = '-->'
+      else out += piece.slice(end + 3)
+      continue
+    }
+    const close = piece.indexOf('>'), tag = piece.match(/^\/?[a-z]+\d?/i)?.[0].toLowerCase() ?? ''
+    if (tag === 'style' || tag === 'script' || tag === 'head') { until = `/${tag}`; continue }
+    out += /^\/(?:p|div|tr|table|li|h\d)$/.test(tag) ? '\n\n' : tag === 'br' ? '\n' : ' '
+    out += close < 0 ? '' : piece.slice(close + 1)
+  }
+  return out
+}
+
 /** Turns the body of a mail into plain text where a blank line ends each paragraph or table row. */
 export function textOf(body: string, html: boolean): string {
-  const text = !html ? body : body.slice(0, 500_000)
-    .replace(/<(style|script|head)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, '').replace(/\s+/g, ' ')
-    .replace(/<br\b[^>]*>/gi, '\n').replace(/<\/(?:p|div|tr|table|li|h\d)>/gi, '\n\n').replace(/<[^>]+>/g, ' ')
+  const text = !html ? body : wordsOf(body.slice(0, 500_000))
     .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (all, ten, hex, name) => (name ? NAMED[name.toLowerCase()] ?? all : String.fromCodePoint(Math.min(0x10ffff, ten ? Number(ten) : parseInt(hex, 16)))))
   return text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').slice(0, 20_000)
 }

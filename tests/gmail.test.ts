@@ -112,4 +112,5 @@ test('only real bank addresses count, and HTML becomes readable text', () => {
   for (const good of ['alerts@neem.bank.in', 'x@alerts.neem.bank.in', 'a@icicibank.com']) assert.ok(fromBank(good), good)
   for (const fake of ['a@bank.in.example', 'a@neembank.in', 'a@notsc.com', 'bank.in@example.com']) assert.ok(!fromBank(fake), fake)
   assert.equal(textOf('<table><tr><td>Amount&nbsp;</td><td>&#8377; 5</td></tr><tr><td>Tom &amp; Co</td></tr></table>', true).trim(), 'Amount ₹ 5\n\n Tom & Co'.replace('\n\n ', '\n\n'))
+  assert.equal(textOf('<head><title>No</title></head>Paid<br/>Rs 5<!-- a > b <b>no</b> --> to<script>if (a<b) no()</script> <b>Tom</b><style>p>a{}</style><a href="x"', true).trim(), 'Paid\nRs 5 to Tom')
 })
