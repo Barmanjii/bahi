@@ -130,5 +130,7 @@ export interface Setup { accounts: Account[]; categories: Category[]; bills: Bil
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]
+  /** True when the file has a column of cards, not accounts. */
+  cards: boolean
 }
 export interface Mapping { date: number; description: number; amount: number | null; debit: number | null; credit: number | null; account: number | null; category: number | null; flip: boolean }

@@ -68,7 +68,7 @@ export function guessMapping(columns: string[]): Mapping {
     description: find(/narration|description|particular|details|remark|merchant/i) ?? 1,
     amount: both ? null : find(/amount/i),
     debit: both ? debit : null, credit: both ? credit : null,
-    account: find(/^account( name)?$/i), category: find(/^category$/i), flip: false,
+    account: find(/^account( name)?$/i, /^(credit )?card( name)?$/i), category: find(/^category$/i), flip: false,
   }
 }
 
@@ -99,15 +99,39 @@ export function readStatement(text: string, chosen?: Mapping): ImportPreview {
       category: mapping.category === null ? null : r[mapping.category] || null,
     })
   })
-  return { columns, mapping, rows, total: rows.length, skipped }
+  return { columns, mapping, rows, total: rows.length, skipped, cards: mapping.account !== null && /card/i.test(columns[mapping.account] ?? '') }
+}
+
+const endsWith = (name: string) => name.match(/(?:^|[^\d])(\d{4})\)?$/)?.[1] ?? null
+/** Finds the account a file means, by its name or else by the last four digits that the name ends with. `cards` is true when the file calls them cards. */
+export function accountFinder(db: DatabaseSync, cards: boolean): (name: string) => { id: number; name: string } | null {
+  const all = db.prepare('SELECT id, name, kind, last4 FROM accounts').all().map((a) => ({ id: Number(a.id), name: String(a.name), kind: a.kind, last4: a.last4 }))
+  return (name) => {
+    const named = all.find((a) => a.name.toLowerCase() === name.toLowerCase()), last4 = endsWith(name)
+    const same = named || !last4 ? [] : all.filter((a) => a.last4 === last4 && (!cards || a.kind === 'card'))
+    // Two accounts can end in the same digits, and then a guess could be wrong.
+    return named ?? (same.length === 1 ? same[0] : null)
+  }
+}
+const kindOf = (name: string, cards: boolean) => (cards || /card/i.test(name) ? 'card' as const : 'bank' as const)
+
+/** What a file would add besides its entries: which accounts it means, and categories that are not in the book yet. */
+export function aboutFile(db: DatabaseSync, { rows, cards }: Pick<ImportPreview, 'rows' | 'cards'>) {
+  const find = accountFinder(db, cards), known = new Set(db.prepare('SELECT name FROM categories').all().map((c) => String(c.name).toLowerCase()))
+  const names = (all: (string | null)[]) => [...new Map(all.filter((n) => n !== null).map((n) => [n.toLowerCase(), n])).values()]
+  return {
+    accounts: names(rows.map((r) => r.account)).map((name) => ({ name, is: find(name)?.name ?? null, kind: kindOf(name, cards) })),
+    newCategories: names(rows.map((r) => r.category)).filter((n) => !known.has(n.toLowerCase())).map((name) => ({ name, kind: guessKind(name) })),
+  }
 }
 
 /** Best guess at how a category from another tool should count. */
 export function guessKind(name: string): CategoryKind {
+  // Before salary, so a loan or an advance against it is not taken for income.
+  if (/\bloans?\b|\bemis?\b/i.test(name)) return 'loan'
   if (/salary|income|interest earned/i.test(name)) return 'income'
-  if (/card bill|own transfer|self transfer|friend|lent/i.test(name)) return 'moved'
+  if (/card (?:bill|payment)|own transfer|self transfer|friend|lent/i.test(name)) return 'moved'
   if (/invest|sip|mutual/i.test(name)) return 'invest'
-  if (/loan|\bemi\b/i.test(name)) return 'loan'
   return 'spend'
 }
 
@@ -115,8 +139,8 @@ export function guessKind(name: string): CategoryKind {
  * Saves rows. The fingerprint counts repeats within the file, so two equal
  * charges on one day are both kept while loading the same file again adds nothing.
  */
-export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallbackAccount: number | null, file?: string) {
-  const accounts = new Map(db.prepare('SELECT id, name FROM accounts').all().map((a) => [String(a.name).toLowerCase(), Number(a.id)]))
+export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallbackAccount: number | null, file?: string, cards = false) {
+  const find = accountFinder(db, cards), accounts = new Map<string, number>()
   const categories = new Map(db.prepare('SELECT id, name FROM categories').all().map((c) => [String(c.name).toLowerCase(), Number(c.id)]))
   const rules = new Map(db.prepare('SELECT merchant, category_id FROM rules').all().map((r) => [String(r.merchant), Number(r.category_id)]))
   const seen = new Map<string, number>()
@@ -134,8 +158,7 @@ export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallback
       if (r.account) {
         const key = r.account.toLowerCase()
         if (!accounts.has(key)) {
-          const kind = /card/i.test(r.account) ? 'card' : 'bank'
-          accounts.set(key, Number(db.prepare('INSERT INTO accounts (name, kind) VALUES (?, ?)').run(r.account, kind).lastInsertRowid))
+          accounts.set(key, find(r.account)?.id ?? Number(db.prepare('INSERT INTO accounts (name, kind, last4) VALUES (?, ?, ?)').run(r.account, kindOf(r.account, cards), endsWith(r.account)).lastInsertRowid))
         }
         account = accounts.get(key)!
       }

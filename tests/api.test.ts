@@ -121,6 +121,20 @@ test('loading a file twice adds nothing, and equal charges on one day both stay'
   assert.deepEqual((await call('POST', '/api/import', { text: CSV })).json, { added: 0, already: 8, skipped: 0 })
 })
 
+test('a file of card entries goes to the right cards, by name or last four digits', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem Gold', kind: 'card', last4: '4821' })
+  await call('POST', '/api/accounts', { name: 'Neem Savings', kind: 'bank', last4: '7702' })
+  const text = 'Date,Card,Description,Amount,Category\n2026-11-01,neem gold,Tea,-20,Eating out\n2026-11-02,Neem XX4821,Shoes,-900,Footwear\n2026-11-03,Platinum 7702,Books,-300,\n2026-11-04,neem gold,Thanks,5000,Credit card payment'
+  const seen = (await call('POST', '/api/import/preview', { text })).json
+  assert.deepEqual(seen.accounts, [{ name: 'neem gold', is: 'Neem Gold', kind: 'card' }, { name: 'Neem XX4821', is: 'Neem Gold', kind: 'card' }, { name: 'Platinum 7702', is: null, kind: 'card' }])
+  assert.deepEqual(seen.newCategories, [{ name: 'Footwear', kind: 'spend' }, { name: 'Credit card payment', kind: 'moved' }])
+  assert.equal((await call('POST', '/api/import', { text })).json.added, 4)
+  assert.equal((await call('POST', '/api/import', { text })).json.added, 0)
+  const { accounts } = (await call('GET', '/api/setup')).json
+  assert.deepEqual(accounts.map((a: any) => [a.name, a.kind, a.last4, a.count]).sort(), [['Neem Gold', 'card', '4821', 3], ['Neem Savings', 'bank', '7702', 0], ['Platinum 7702', 'card', '7702', 1]])
+})
+
 test('a card bill lists what was bought between it and the bill before it', async () => {
   const { call } = fresh()
   await call('POST', '/api/accounts', { name: 'Test Card', kind: 'card' })

@@ -45,6 +45,19 @@ test('load a statement, then take it out again', async ({ page }) => {
   await expect(row).toHaveCount(0)
 })
 
+test('a file of card entries says which cards and categories are new', async ({ page }) => {
+  const card = unique('Lotus')
+  await open(page, 'month')
+  await page.getByRole('button', { name: /Add statement|\+ Statement/ }).click()
+  await dialog(page).locator('input[type=file]').setInputFiles({ name: 'cards.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date,Card,Description,Amount,Category\n01/12/2026,${card},Kite shop,-250,${card} kites`) })
+  await expect(dialog(page)).toContainText(`${card} will be added as a new card`)
+  await dialog(page).getByText('1 new category will be added').click()
+  await expect(dialog(page).locator('.new-categories dl')).toContainText('Spending')
+  await dialog(page).getByRole('button', { name: 'Add 1 entry' }).click()
+  await open(page, 'accounts')
+  await expect(page.getByText(card).first()).toBeVisible()
+})
+
 test('a loan works out its EMI and can be edited and deleted', async ({ page }) => {
   const name = unique('Scooter loan')
   await open(page, 'loans')

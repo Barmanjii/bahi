@@ -12,7 +12,7 @@ import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSIO
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { disconnect, readGmail, startConnect } from './gmail.ts'
-import { readStatement, saveRows } from './importer.ts'
+import { aboutFile, readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
 import { patterns, pickCut } from './patterns.ts'
 import * as views from './views.ts'
@@ -278,7 +278,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     const b = await readBody(c)
     if (typeof b.text !== 'string') throw bad('Choose a CSV file.')
     const p = readStatement(b.text, b.mapping as Mapping | undefined)
-    return c.json({ ...p, rows: p.rows.slice(0, 8), skipped: p.skipped.slice(0, 50), accounts: [...new Set(p.rows.map((r) => r.account).filter(Boolean))] })
+    return c.json({ ...p, rows: p.rows.slice(0, 8), skipped: p.skipped.slice(0, 50), ...aboutFile(db, p) })
   })
   app.post('/api/import', async (c) => {
     const b = await readBody(c)
@@ -288,7 +288,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     const account = maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account'))
     if (account === null && p.rows.some((r) => !r.account)) throw bad('Choose the account these rows belong to.')
     const file = typeof b.file === 'string' && b.file.trim() ? b.file.trim().slice(0, 200) : 'Statement'
-    return c.json({ ...saveRows(db, p.rows, account, file), skipped: p.skipped.length })
+    return c.json({ ...saveRows(db, p.rows, account, file, p.cards), skipped: p.skipped.length })
   })
   app.delete('/api/imports/:id', (c) => { run('DELETE FROM imports WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
