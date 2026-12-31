@@ -15,6 +15,8 @@ test('add an entry, correct it, then delete it', async ({ page }) => {
   await dialog(page).getByLabel('What it was for').fill(name)
   await dialog(page).getByLabel('Category').selectOption({ label: 'Shopping' })
   await dialog(page).getByRole('button', { name: 'Add entry' }).click()
+  // Nothing behind an open dialog can be typed into, so wait for it to close.
+  await expect(dialog(page)).toHaveCount(0)
   await page.getByLabel('Search').fill(name)
   await expect(page.locator('.entries')).toContainText('−₹1,250.50')
   await page.getByRole('button', { name }).click()
@@ -67,10 +69,16 @@ test('a loan works out its EMI and can be edited and deleted', async ({ page }) 
 test('a card bill can be added, paid and reopened', async ({ page }) => {
   const name = unique('Peacock Card')
   await open(page, 'accounts')
-  await page.getByRole('button', { name: 'Add account or card' }).click()
-  await dialog(page).getByLabel('Type').selectOption('card')
+  await page.getByRole('button', { name: 'Add card' }).click()
   await dialog(page).getByLabel('Name').fill(name)
-  await dialog(page).getByRole('button', { name: 'Add account' }).click()
+  await dialog(page).getByLabel('Last four digits').fill('4821')
+  await dialog(page).getByLabel('Credit limit').fill('150000')
+  // The card above the form fills in as it is typed.
+  const drawn = dialog(page).locator('.drawn')
+  await expect(drawn).toContainText(name)
+  await expect(drawn).toContainText('4821')
+  await expect(drawn).toContainText('Limit ₹1,50,000')
+  await dialog(page).getByRole('button', { name: 'Add card' }).click()
   const card = page.locator('.card', { hasText: name })
   await card.getByRole('button', { name: 'Add bill' }).click()
   await dialog(page).getByLabel('Total due').fill('4321')
@@ -170,4 +178,15 @@ test('a policy can be added, paid and deleted', async ({ page }) => {
   await policy.getByRole('button', { name: 'Delete' }).click()
   await policy.getByRole('button', { name: 'Yes, delete this policy' }).click()
   await expect(policy).toHaveCount(0)
+})
+
+test('every dialog fits the screen, and its save button stays in view', async ({ page }) => {
+  for (const [on, button] of [['accounts', 'Add card'], ['accounts', 'Add account'], ['loans', 'Add a loan'], ['insurance', 'Add a policy']]) {
+    await open(page, on)
+    await page.getByRole('main').getByRole('button', { name: button, exact: true }).first().click()
+    await expect(dialog(page).locator('footer .primary')).toBeInViewport({ ratio: 1 })
+    expect(await dialog(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+    await dialog(page).getByRole('button', { name: 'Close' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+  }
 })

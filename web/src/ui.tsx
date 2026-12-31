@@ -37,8 +37,8 @@ export const Money = ({ paise, exact = false, sign = false }: { paise: number; e
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <div className="empty"><h2>{title}</h2>{children}</div>
 export const Problem = ({ text }: { text: string }) => <p className="problem" role="alert">{text}</p>
 
-/** A native dialog, so focus and Escape behave the way the browser intends. */
-export function Dialog({ title, children }: { title: string; children: ReactNode }) {
+/** A small book: the title is on its cloth cover, with `stage` drawn under it, and the form is on its page. A native dialog, so focus and Escape behave the way the browser intends. */
+export function Dialog({ title, stage, children }: { title: string; stage?: ReactNode; children: ReactNode }) {
   const { close, book } = useLedger()
   const { pen } = drawn(book.look)
   const ref = useRef<HTMLDialogElement>(null)
@@ -48,16 +48,17 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
   return (
     <dialog ref={ref} aria-labelledby={id} onClose={close} onMouseDown={(e) => { if (e.target === ref.current) ref.current?.close() }}>
       <div className="dialog-body" ref={page}>
-        <header><h2 id={id}>{title}</h2><button className="quiet" type="button" onClick={() => ref.current?.close()}>Close</button></header>
-        {children}
+        <header><h2 id={id}>{title}</h2><button className="shut" type="button" aria-label="Close" onClick={() => ref.current?.close()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg></button></header>
+        {stage && <div className="stage">{stage}</div>}
+        <div className="dialog-page">{children}</div>
         {pen !== 'none' && <WritingPen inside={page} kind={pen} />}
       </div>
     </dialog>
   )
 }
 
-/** A form that shows the server's reason when saving fails and never saves twice. */
-export function Form({ save, action, done, children, extra, writes }: { save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode; writes?: (f: FormData) => Writing }) {
+/** A form that shows the server's reason when saving fails and never saves twice. `watch` hears every change as it is typed. */
+export function Form({ save, action, done, children, extra, writes, watch }: { watch?: (f: FormData) => void;  save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode; writes?: (f: FormData) => Writing }) {
   const { changed, say, close } = useLedger()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -70,7 +71,7 @@ export function Form({ save, action, done, children, extra, writes }: { save: (f
     catch (reason) { setError((reason as Error).message); setBusy(false) }
   }
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} onInput={watch && ((e) => watch(new FormData(e.currentTarget)))}>
       <div className="fields">{children}</div>
       {error && <Problem text={error} />}
       <footer>{extra}<button className="primary" disabled={busy}>{action}</button></footer>
@@ -78,8 +79,18 @@ export function Form({ save, action, done, children, extra, writes }: { save: (f
   )
 }
 
-export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
-  return <label className={wide ? 'field wide' : 'field'}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+/** Two or three choices side by side, one of them picked. */
+export function Choice<T extends string>({ label, options, value, pick }: { label: string; options: Record<T, string>; value: T; pick: (value: T) => void }) {
+  return (
+    <div className="switch wide" role="group" aria-label={label}>
+      {(Object.entries(options) as [T, string][]).map(([k, text]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => pick(k)}>{text}</button>)}
+    </div>
+  )
+}
+
+/** One labelled field. `big` is for the amount that the whole form is about. */
+export function Field({ label, hint, children, wide, big }: { label: string; hint?: string; children: ReactNode; wide?: boolean; big?: boolean }) {
+  return <label className={`field${wide || big ? ' wide' : ''}${big ? ' big' : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 }
 export const AmountInput = ({ name, value, required, autoFocus }: { name: string; value?: number | null; required?: boolean; autoFocus?: boolean }) =>
   <span className="amount-input"><i aria-hidden="true">₹</i><input name={name} inputMode="decimal" autoComplete="off" defaultValue={value === null || value === undefined ? '' : value / 100} required={required} autoFocus={autoFocus} /></span>

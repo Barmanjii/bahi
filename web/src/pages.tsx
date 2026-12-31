@@ -241,7 +241,7 @@ export function AccountsPage() {
   const banks = open_.filter((a) => a.kind !== 'card'), cards = open_.filter((a) => a.kind === 'card')
   return (
     <>
-      <PageHead title="Cards and accounts" tools={<button className="primary" onClick={() => open(<EditAccount />)}>Add account or card</button>} figure={stand.held}
+      <PageHead title="Cards and accounts" tools={<div className="head-tools"><button onClick={() => open(<EditAccount />)}>Add account</button><button className="primary" onClick={() => open(<EditAccount start="card" />)}>Add card</button></div>} figure={stand.held}
         label={stand.missing ? `In your accounts, ${stand.missing} without an opening balance` : 'In your accounts'} facts={setup.accounts.length ? [['Owed on cards', rupees(stand.cards)], ['Owed on loans', rupees(stand.loans)]] : []} />
       {setup.accounts.length === 0 && <Empty title="No accounts yet"><p>Add each bank account and credit card you use. Only the last four digits are ever stored.</p></Empty>}
       {setup.accounts.length > 0 && !threaded && <Standing />}
