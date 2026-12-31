@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
 import { closeEarly, loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Loan } from '../../shared/types.ts'
-import { AddPayment, EditLoan, useAct } from './dialogs.tsx'
+import { AddPayment, EditLoan, ImportLoans, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { api, day, monthName, rupees } from './lib.ts'
 import { useStanding } from './pages.tsx'
@@ -93,7 +93,7 @@ export function LoansPage() {
   const owed = setup.loans.filter((l) => l.direction === 'borrowed'), lent = setup.loans.filter((l) => l.direction === 'lent')
   return (
     <>
-      <PageHead title="Loans" tools={<button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button>} label="Left to repay" figure={owed.length ? loans : null}
+      <PageHead title="Loans" tools={<div className="head-tools"><button onClick={() => open(<ImportLoans />)}>Load a file</button><button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button></div>} label="Left to repay" figure={owed.length ? loans : null}
         facts={owed.length ? [['Every month', rupees(owed.reduce((s, l) => s + (l.emi && loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).instalmentsLeft ? l.emi : 0), 0))]] : []}>
         {owed.length > 0 && <LoansThread loans={owed} />}
       </PageHead>

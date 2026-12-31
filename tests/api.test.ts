@@ -135,6 +135,20 @@ test('a file of card entries goes to the right cards, by name or last four digit
   assert.deepEqual(accounts.map((a: any) => [a.name, a.kind, a.last4, a.count]).sort(), [['Neem Gold', 'card', '4821', 3], ['Neem Savings', 'bank', '7702', 0], ['Platinum 7702', 'card', '7702', 1]])
 })
 
+test('loans load from a file once, and a line that cannot be used says why', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Neem Gold', kind: 'card', last4: '4821' })
+  const text = 'Name,Principal,Rate,EMI,Months,First EMI,Account,Why\nScooter loan,"80,000",10.5%,,24,05/02/2026,Other Bank,Scooter\nPhone,30000,0,5000,6,2026-10-12,Card 4821,\nBroken,50000,12,,,2026-10-12,,\nNo date,50000,0,,,,,'
+  const seen = (await call('POST', '/api/import/loans', { text })).json
+  assert.deepEqual(seen.map((l: any) => [l.name, l.principal, l.emi, l.firstDue, l.paidFrom]), [['Scooter loan', 8000000, 371008, '2026-02-05', null], ['Phone', 3000000, 500000, '2026-10-12', 'Neem Gold'], ['Broken', null, null, null, null], ['No date', null, null, null, null]])
+  assert.match(seen[2].problem, /EMI or the number of months/)
+  assert.equal((await call('GET', '/api/setup')).json.loans.length, 0, 'looking does not save')
+  await call('POST', '/api/import/loans', { text, save: true })
+  assert.deepEqual((await call('POST', '/api/import/loans', { text, save: true })).json.map((l: any) => l.have), [true, true, false, false])
+  assert.deepEqual((await call('GET', '/api/setup')).json.loans.map((l: any) => [l.name, l.rate, l.accountId, l.why]), [['Scooter loan', 10.5, null, 'Scooter'], ['Phone', 0, 1, null]])
+  assert.equal((await call('POST', '/api/import/loans', { text: 'Date,Description,Amount\n2026-12-01,Tea,-20' })).status, 400)
+})
+
 test('a card bill lists what was bought between it and the bill before it', async () => {
   const { call } = fresh()
   await call('POST', '/api/accounts', { name: 'Test Card', kind: 'card' })

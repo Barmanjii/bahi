@@ -93,6 +93,20 @@ Date,Account,Description,Amount,Category
 
 Importing the same file again adds nothing. Remove an import under **Settings > Statements loaded**.
 
+### Loans
+
+**Loans > Load a file** adds many loans at once. Load your statements first, so that the accounts are there.
+
+```csv
+Name,Principal,Rate,EMI,Months,First EMI,Account,Why
+Scooter loan,80000,10.5,,24,2026-02-05,Home Bank,Scooter
+Phone,30000,0,5000,6,2026-10-12,Gold card,New phone
+```
+
+- `Principal` is the amount borrowed at the start, not what is left. `Rate` is percent a year.
+- Give `EMI`, `Months` or both. A loan with no interest needs neither.
+- A loan with the same name, amount and first date is not added twice.
+
 ## Accounting rules
 
 - Card bill payments and transfers between your own accounts are not spending.

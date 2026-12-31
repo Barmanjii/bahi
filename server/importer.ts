@@ -125,6 +125,28 @@ export function aboutFile(db: DatabaseSync, { rows, cards }: Pick<ImportPreview,
   }
 }
 
+const LOAN_COLUMNS = {
+  name: /^(loan|name|loan name|lender)$/i, principal: /principal|borrowed|loan amount/i, rate: /rate|interest/i, emi: /^emi( amount)?$|instal?lment amount/i,
+  months: /months|tenure/i, firstDue: /first.*(emi|due|date|instal)/i, account: /account|paid from|^card$/i, why: /^why$|purpose|^for$/i,
+}
+
+/** Reads a file of loans, one on each line, into the fields that the loan form sends. The account is still a name. */
+export function readLoans(text: string): { line: number; loan: Record<string, unknown>; account: string | null }[] {
+  const all = parseCsv(text), is = Object.entries(LOAN_COLUMNS)
+  const at = all.findIndex((r) => r.some((c) => LOAN_COLUMNS.principal.test(c)) && r.some((c) => LOAN_COLUMNS.firstDue.test(c)))
+  if (at < 0) return []
+  const column = Object.fromEntries(is.map(([key, heading]) => [key, all[at].findIndex((c) => heading.test(c))]))
+  return all.slice(at + 1).map((r, i) => {
+    const cell = (key: keyof typeof LOAN_COLUMNS) => r[column[key]] || null
+    const number = (value: string | null) => (value === null ? null : Number(value.replace(/[%,\s]|months?/gi, '')))
+    const money = (value: string | null) => (value === null ? null : readAmount(value) ?? NaN)
+    return {
+      line: at + i + 2, account: cell('account'),
+      loan: { name: cell('name'), direction: 'borrowed', principal: money(cell('principal')), rate: number(cell('rate')), emi: money(cell('emi')), months: number(cell('months')), firstDue: readDate(cell('firstDue') ?? ''), why: cell('why') },
+    }
+  })
+}
+
 /** Best guess at how a category from another tool should count. */
 export function guessKind(name: string): CategoryKind {
   // Before salary, so a loan or an advance against it is not taken for income.

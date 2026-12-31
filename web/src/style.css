@@ -382,6 +382,7 @@ dialog::backdrop { background: rgb(18 12 10 / .55); backdrop-filter: blur(4px); 
 .drop:hover, .drop:focus-within { border-color: var(--action); background: var(--press); }
 .drop input { position: absolute; opacity: 0; pointer-events: none; }
 .drop span { color: var(--ink-2); font-size: 15px; }
+.loan-headings { margin-top: 14px; } .loan-lines { list-style: none; margin-top: 14px; } .loan-lines li { padding: 10px 0; border-bottom: 1px solid var(--crease); } .loan-lines p:first-child { display: flex; justify-content: space-between; gap: 16px; overflow-wrap: anywhere; } .loan-lines small { display: block; color: var(--ink-2); font-size: 15px; }
 .file-accounts { list-style: none; overflow-wrap: anywhere; } .new-categories { margin: 14px 0; } .new-categories dl { margin-top: 8px; } .new-categories dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--crease); } .new-categories dt { overflow-wrap: anywhere; min-width: 0; } .new-categories dd { color: var(--ink-2); text-align: end; }
 .merge { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 6px 0 24px; }
 .merge label { grid-column: 1 / -1; }
