@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { emojiFor } from '../../shared/emoji.ts'
 import type { Account, Category, ImportPreview, Loan, Mapping, Transaction } from '../../shared/types.ts'
 import { api, day, go, rupees, toPaise } from './lib.ts'
 import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
@@ -10,7 +11,10 @@ export function AddEntry() {
   const [side, setSide] = useState<'out' | 'in'>('out')
   return (
     <Dialog title="Add an entry">
-      <Form action="Add entry" done="Entry added" writes={(f) => ({ name: str(f, 'description') ?? '', amount: (side === 'out' ? -1 : 1) * (money(f, 'amount', 'The amount') ?? 0) })} save={async (f) => {
+      <Form action="Add entry" done="Entry added" writes={(f) => {
+        const name = str(f, 'description') ?? '', amount = (side === 'out' ? -1 : 1) * (money(f, 'amount', 'The amount') ?? 0), category = setup.categories.find((c) => c.id === idIn(f, 'category'))
+        return { name, amount, emoji: emojiFor(name, category?.name ?? null, category?.kind ?? null, amount) }
+      }} save={async (f) => {
         const amount = money(f, 'amount', 'The amount')
         if (amount === null || amount <= 0) throw new Error('Enter an amount more than zero.')
         await api('transactions', 'POST', { amount: side === 'out' ? -amount : amount, description: str(f, 'description'), date: str(f, 'date'), accountId: idIn(f, 'account'), categoryId: idIn(f, 'category'), note: str(f, 'note') })

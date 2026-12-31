@@ -209,3 +209,18 @@ test('every dialog fits the screen, and its save button stays in view', async ({
     await expect(dialog(page)).toHaveCount(0)
   }
 })
+
+test('transactions are grouped by day, newest first, and open from anywhere on the row', async ({ page }) => {
+  await open(page, 'transactions')
+  const headings = page.locator('.entries h2')
+  await expect(headings.first()).toBeVisible()
+  const titles = await headings.locator('> span').allTextContents()
+  expect(new Set(titles).size).toBe(titles.length)
+  const shown = await page.locator('.entries li').count()
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.locator('.entries li')).not.toHaveCount(shown)
+  const after = await headings.locator('> span').allTextContents()
+  expect(new Set(after).size, 'a day split over two loads still has one heading').toBe(after.length)
+  await page.locator('.entries li .sticker').first().click()
+  await expect(dialog(page)).toBeVisible()
+})
