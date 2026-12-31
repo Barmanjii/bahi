@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { addMonths } from '../../shared/dates.ts'
+import { addMonths, daysIn } from '../../shared/dates.ts'
 import type { MonthView, YearView } from '../../shared/types.ts'
 import { go, monthName, monthShort, rupees, short } from './lib.ts'
 
-/** The next clean number for the top of an axis. */
+/** The next round number for the top of an axis, whose half is round too. */
 function ceiling(n: number) {
   const step = 10 ** Math.floor(Math.log10(n || 1))
-  return Math.ceil(n / step / 0.5) * 0.5 * step
+  return [1, 2, 4, 6, 8, 10].find((k) => k * step >= n)! * step
 }
 
 /** The width a chart really has, so its text keeps the same size on every screen. */
@@ -27,7 +27,7 @@ export function PaceChart({ view }: { view: MonthView }) {
   const [on, setOn] = useState<number | null>(null)
   const { now, before } = view.pace
   if (now.length < 2) return null
-  const H = 150, T = 10, B = 22, days = 31
+  const H = 150, T = 10, B = 22, days = daysIn(view.month)
   const max = Math.max(...now, ...before, 100)
   const X = (i: number) => 4 + ((W - 8) * i) / (days - 1)
   const Y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / max)
@@ -45,7 +45,7 @@ export function PaceChart({ view }: { view: MonthView }) {
           {before.length > 1 && <path d={line(before)} className="before" />}
           <path d={line(now)} className="now" />
           <circle cx={X(at)} cy={Y(now[at])} r="5" />
-          <text x="0" y={H - 4}>1</text><text x={W / 2} y={H - 4} textAnchor="middle">16</text><text x={W} y={H - 4} textAnchor="end">31</text>
+          <text x="0" y={H - 4}>1</text><text x={W / 2} y={H - 4} textAnchor="middle">16</text><text x={W} y={H - 4} textAnchor="end">{days}</text>
         </svg>
       </div>
     </figure>
@@ -61,7 +61,7 @@ export function YearChart({ view }: { view: YearView }) {
   const max = ceiling(Math.max(...view.months.flatMap((m) => [m.in, out(m)]), 100))
   const Y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / max)
   const slot = (W - L) / 12
-  const wide = Math.min(22, Math.floor(slot * 0.36))
+  const wide = Math.min(18, Math.floor(slot * 0.32))
   const bar = (x: number, v: number, cls: string) => {
     const y = Y(v), h = Y(0) - y, r = Math.min(4, h, wide / 2)
     return h > 0 && <path className={cls} d={`M${x} ${Y(0)}V${y + r}q0 ${-r} ${r} ${-r}h${wide - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}z`} />

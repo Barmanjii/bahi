@@ -8,7 +8,7 @@ import { PaceChart, YearChart } from './charts.tsx'
 import { AddBill, AddPayment, EditAccount, EditEntry, EditLoan, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
-import { Leaf, LoansThread, MonthThread, YearThread } from './thread.tsx'
+import { Leaf, LoansThread, MonthThread } from './thread.tsx'
 import { CategoryOptions, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 /** Back and forward through months, also with the arrow keys. */
@@ -65,6 +65,7 @@ function Side({ title, groups, total, month, empty, children }: { title: string;
   )
 }
 
+/** What is left to pay this month. Next month waits in a closed list. */
 function DueList({ dues }: { dues: Due[] }) {
   const { setup } = useLedger()
   const act = useAct()
@@ -74,7 +75,8 @@ function DueList({ dues }: { dues: Due[] }) {
     return n < 0 ? `${-n} ${n === -1 ? 'day' : 'days'} late` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? `In ${n} days` : day(d.date, setup.today)
   }
   const sum = (ds: Due[]) => ds.reduce((s, d) => s + d.amount, 0)
-  const fromBank = dues.filter((d) => !d.onCard), onCard = dues.filter((d) => d.onCard)
+  const month = setup.today.slice(0, 7), fromBank = dues.filter((d) => !d.onCard), onCard = dues.filter((d) => d.onCard)
+  const now = fromBank.filter((d) => d.date.slice(0, 7) <= month), later = fromBank.filter((d) => !now.includes(d))
   const list = (rows: Due[]) => (
       <ol>
         {rows.map((d) => (
@@ -91,9 +93,13 @@ function DueList({ dues }: { dues: Due[] }) {
   )
   return (
     <aside className="dues">
-      <h2>To pay by {day(addDays(setup.today, 31), setup.today)}</h2>
-      {dues.length === 0 ? <p className="hint">Nothing due. Add card bills and loans to see them here before they are late.</p> : <p className="dues-total"><Money paise={sum(fromBank)} /></p>}
-      {list(fromBank)}
+      <h2>Still to pay in {monthName(month)}</h2>
+      {now.length > 0 ? <p className="dues-total"><Money paise={sum(now)} /></p> : <p className="hint">{dues.length ? `Nothing more is due in ${monthName(month)}.` : 'Nothing due. Add card bills and loans to see them here before they are late.'}</p>}
+      {list(now)}
+      {later.length > 0 && <details>
+        <summary>{rupees(sum(later))} more due by {day(addDays(setup.today, 31), setup.today)}</summary>
+        {list(later)}
+      </details>}
       {onCard.length > 0 && <details>
         <summary>{rupees(sum(onCard))} more will go on your cards</summary>
         <p className="hint">You pay these later, as part of the card bill.</p>
@@ -143,14 +149,14 @@ export function MonthPage({ route }: { route: Route }) {
   return (
     <>
       {head}
-      <div className={threaded ? 'spread' : 'month-grid'}>
+      <div className={`${threaded ? 'spread' : 'month-grid'}${running ? '' : ' alone-page'}`}>
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
           <div className="sides">{threaded ? <>{outSide}{inSide}</> : <>{inSide}{outSide}</>}</div>
           {threaded ? <Leaf month={data.month} /> : (
             <div className={t.left < 0 ? 'balance short' : 'balance'}><span>{leftLabel}</span><strong><Money paise={Math.abs(t.left)} /></strong></div>
           )}
         </article>
-        <DueList dues={data.dues} />
+        {running && <DueList dues={data.dues} />}
       </div>
     </>
   )
@@ -438,9 +444,7 @@ export function YearPage({ route }: { route: Route }) {
         tools={<div className="head-tools">
           <div className="switch" role="group" aria-label="Year starts in"><button aria-pressed={!april} onClick={() => start('january')}>Jan to Dec</button><button aria-pressed={april} onClick={() => start('april')}>Apr to Mar</button></div>
           <Stepper label="year" back={step(-1)} next={step(1)} />
-        </div>}>
-        <YearThread view={data} />
-      </PageHead>
+        </div>} />
       {count === 0 ? <Empty title={`Nothing recorded in ${data.label}`} /> : <>
         {!threaded && <p className="year-line">{rupees(total.in)} came in. {rupees(total.spend)} was spent, {rupees(total.loan)} went to loans and {rupees(total.invest)} was invested, {left < 0 ? <b>{rupees(-left)} more than came in</b> : <>leaving <b>{rupees(left)}</b></>}.</p>}
         <YearChart view={data} />
@@ -450,14 +454,15 @@ export function YearPage({ route }: { route: Route }) {
             <tbody>
               <tr className="strong"><th>Money in</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.in, m.hasData)}</td>)}<td className="right">{cell(total.in, true)}</td></tr>
               {data.categories.map((c) => {
-                const max = Math.max(...c.months)
-                return <tr key={c.name}><th>{c.name}</th>{c.months.map((v, i) => <td key={i} className="right heat" style={{ '--heat': max > 0 && v > 0 ? v / max : 0 } as React.CSSProperties}>{cell(v, data.months[i].hasData)}</td>)}<td className="right">{cell(c.total, true)}</td></tr>
+                // Only a month that stands out is coloured, and only when there are enough months to call one usual.
+                const paid = c.months.filter((v) => v > 0), usual = paid.length > 2 ? paid.toSorted((a, b) => a - b)[paid.length >> 1] : Infinity
+                return <tr key={c.name}><th>{c.name}</th>{c.months.map((v, i) => <td key={i} className={v > usual * 1.25 ? 'right high' : 'right'}>{cell(v, data.months[i].hasData)}</td>)}<td className="right">{cell(c.total, true)}</td></tr>
               })}
               <tr><th>Loan repayments</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.loan, m.hasData)}</td>)}<td className="right">{cell(total.loan, true)}</td></tr>
               <tr><th>Invested</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.invest, m.hasData)}</td>)}<td className="right">{cell(total.invest, true)}</td></tr>
               <tr className="strong"><th>Left over</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.in - m.spend - m.loan - m.invest, m.hasData)}</td>)}<td className="right">{cell(left, true)}</td></tr>
             </tbody></table></div>
-          <p className="hint">In each row, a stronger colour is a costlier month for that item.</p>
+          <p className="hint">A coloured month in bold cost at least a quarter more than usual for that item.</p>
         </section>
       </>}
     </>
