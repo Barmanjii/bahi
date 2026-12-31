@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS policies (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('vehicle','health','life','other')),
   name TEXT NOT NULL, covers TEXT, insurer TEXT, number TEXT, helpline TEXT, note TEXT, cover INTEGER,
   premium INTEGER NOT NULL, every TEXT NOT NULL CHECK (every IN ('month','quarter','half','year','once')),
-  due_on TEXT, ends_on TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL);
+  due_on TEXT, ends_on TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+  whose TEXT, nominee TEXT);
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
@@ -85,7 +86,7 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 5
+export const VERSION = 6
 
 /** Tables that older backups do not have, with the version that brought them. */
 export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4 }
@@ -93,6 +94,7 @@ export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_u
 /** Columns that older files do not have yet. None can be NOT NULL, because older backups leave them out. */
 const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
   loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
+  policies: ['whose TEXT', 'nominee TEXT'],
 }
 
 /** Opens a book, creating it with a template's categories when it is new. */

@@ -50,7 +50,10 @@ export interface Policy {
   /** When the next premium or renewal is due. Null once everything is paid. */
   dueOn: string | null
   endsOn: string | null; accountId: number | null
+  /** Who it is for. A policy added before this was asked counts as mine. */
+  whose: Whose; nominee: string | null
 }
+export type Whose = 'mine' | 'family' | 'both'
 export type PolicyEvery = 'month' | 'quarter' | 'half' | 'year' | 'once'
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
 export interface Loan {

@@ -91,11 +91,12 @@ export function fillDemo(db: DatabaseSync) {
   point.run(cardId(fuel), 'good', 'No fuel surcharge', null)
   point.run(cardId(fuel), 'bad', 'Points only on fuel and highways', null)
   for (const ago of [20, 75, 130]) db.prepare('INSERT INTO card_uses (point_id, date) VALUES (?, ?)').run(lounge, addDays(now, -ago))
-  const policy = db.prepare(`INSERT INTO policies (kind, name, covers, insurer, number, helpline, note, cover, premium, every, due_on, ends_on, account_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-  policy.run('vehicle', 'Scooter policy', 'Blue scooter', 'Banyan General', 'SAMPLE-4417', '1800 000 0001', 'Own damage and third party. Does not cover the battery.', 7200000, 184000, 'year', addDays(now, 18), null, cardId(gold))
-  policy.run('health', 'Family health policy', 'Me and Ma', 'Peepal Health', 'SAMPLE-9023', '1800 000 0002', 'Room rent up to ₹5,000 a day. Knee surgery only after two years.', 100000000, 1465000, 'year', addMonthsToDate(now, 5), null, cardId(bank))
-  policy.run('life', 'Term plan', 'Me', 'Banyan Life', 'SAMPLE-1180', null, 'Ma is the nominee.', 1000000000, 312000, 'quarter', addDays(now, 40), addMonthsToDate(now, 360), cardId(bank))
+  const policy = db.prepare(`INSERT INTO policies (kind, name, covers, insurer, number, helpline, note, cover, premium, every, due_on, ends_on, account_id, whose, nominee)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  policy.run('vehicle', 'Scooter policy', 'Blue scooter', 'Banyan General', 'SAMPLE-4417', '1800 000 0001', 'Own damage and third party. Does not cover the battery.', 7200000, 184000, 'year', addDays(now, 18), null, cardId(gold), 'mine', null)
+  policy.run('health', 'Family health policy', 'Me and Ma', 'Peepal Health', 'SAMPLE-9023', '1800 000 0002', 'Room rent up to ₹5,000 a day. Knee surgery only after two years.', 100000000, 1465000, 'year', addMonthsToDate(now, 5), null, cardId(bank), 'both', null)
+  policy.run('health', 'Top up for Ma', 'Ma', 'Peepal Health', 'SAMPLE-9088', '1800 000 0002', 'Starts paying once the family policy is used up.', 50000000, 620000, 'year', addMonthsToDate(now, 8), null, cardId(bank), 'family', null)
+  policy.run('life', 'Term plan', 'Me', 'Banyan Life', 'SAMPLE-1180', null, 'Does not pay in the first year if the cause was hidden from the insurer.', 1000000000, 312000, 'quarter', addDays(now, 40), addMonthsToDate(now, 360), cardId(bank), 'mine', 'Ma')
   const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   const start = `${addMonths(now.slice(0, 7), -14)}-05`
   loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank),

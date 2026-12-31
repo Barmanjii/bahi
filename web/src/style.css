@@ -267,6 +267,12 @@ dt { color: var(--ink-2); }
 .simple li { display: flex; gap: 16px; padding: 4px 0; align-items: baseline; }
 .simple li > span:not(.money) { color: var(--ink-2); }
 
+.tag { padding: 2px 10px; border: 1px solid var(--crease); border-radius: 20px; font-size: 14px; white-space: nowrap; }
+.claim { margin-top: 14px; padding: 12px 16px; border-radius: 10px; background: var(--press); } .claim a { color: var(--action); font-weight: 650; }
+.covers { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 24px; } .covers .paper { margin: 0; padding: 20px 26px; background: var(--page); border-radius: 10px; box-shadow: var(--shadow); }
+.covers li { display: flex; align-items: center; gap: 14px; padding: 10px 0; } .covers li + li { border-top: 1px solid var(--crease); } .covers li h3 { font-weight: 500; color: var(--ink-2); }
+.covers strong { font: 700 22px/1.3 var(--hand); color: var(--pen); } .covers .none { font: 500 16px/1.4 var(--printed); color: var(--ink-2); }
+.premiums .bill-bars > div { flex: 1 1 0; min-width: 0; font-size: 14px; text-align: center; color: var(--ink-2); } .premiums .bill-bars span { display: flex; flex-direction: column; justify-content: end; align-items: center; height: 150px; } .premiums .bill-bars small { font-size: 13px; } .premiums .bill-bars i { background: var(--out); }
 .policy-note { margin-top: 12px; overflow-wrap: anywhere; }
 .policy .facts { margin-top: 14px; } .policy .facts dd { overflow-wrap: anywhere; }
 
@@ -555,7 +561,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .spread { grid-template-columns: minmax(0, 1fr); } .spread .dues { grid-row: 1; }
   .month-grid { grid-template-columns: minmax(0, 1fr); }
   .entries li { grid-template-columns: 44px minmax(0, 1fr) 160px 120px; } .entries .acc { display: none; }
-  .card-page { grid-template-columns: minmax(0, 1fr); } .card-side { order: 2; } .card-side .drawn { display: none; }
+  .card-page, .covers { grid-template-columns: minmax(0, 1fr); } .card-side { order: 2; } .card-side .drawn { display: none; }
   .dues { grid-row: 2; }
 }
 @media (max-width: 860px) {
@@ -586,7 +592,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .banks td { padding: 0 !important; border: 0 !important; } .banks td:nth-child(2) { font-weight: 600; } .banks td:nth-child(3) { color: var(--ink-2); font-size: 14px; grid-column: 1 / -1; } .banks td:nth-child(4) { grid-column: 1 / -1; text-align: left; margin-top: 8px; }
   .others div { grid-template-columns: 1fr; }
   .designs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cards { grid-template-columns: minmax(0, 1fr); } .bill-bars { gap: 0; margin-inline: -14px; } .bill-bars button { font-size: 12px; }
+  .cards { grid-template-columns: minmax(0, 1fr); } .bill-bars { gap: 0; margin-inline: -14px; } .bill-bars button, .premiums .bill-bars > div { font-size: 12px; } .premiums .bill-bars small { font-size: 11px; }
   .chart { padding: 14px 10px; }
   .filters input { flex-basis: 100%; } .filters select { flex: 1 1 0; width: 0; min-width: 0; max-width: none; text-overflow: ellipsis; }
 }

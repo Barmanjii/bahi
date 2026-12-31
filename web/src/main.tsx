@@ -56,7 +56,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
   if (!ledger) return error ? <main className="alone"><Problem text={error} /></main> : null
   const page = {
     card: <CardPage route={route} />, month: <MonthPage route={route} />, year: <YearPage route={route} />, transactions: <TransactionsPage route={route} />, accounts: <AccountsPage />,
-    repeating: <RepeatingPage />, loans: <LoansPage />, insurance: <InsurancePage />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
+    repeating: <RepeatingPage />, loans: <LoansPage />, insurance: <InsurancePage route={route} />, settings: <SettingsPage theme={theme} setTheme={setTheme} />,
   }[route.page] ?? <MonthPage route={route} />
   return (
     <LedgerContext value={ledger}>

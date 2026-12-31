@@ -94,7 +94,7 @@ export function policies(db: DatabaseSync): Policy[] {
   return (db.prepare('SELECT * FROM policies ORDER BY due_on IS NULL, due_on, id').all() as Row[]).map((p) => ({
     id: Number(p.id), kind: p.kind as Policy['kind'], name: String(p.name), covers: text(p.covers), insurer: text(p.insurer), number: text(p.number),
     helpline: text(p.helpline), note: text(p.note), cover: num(p.cover), premium: Number(p.premium), every: p.every as Policy['every'],
-    dueOn: text(p.due_on), endsOn: text(p.ends_on), accountId: num(p.account_id),
+    dueOn: text(p.due_on), endsOn: text(p.ends_on), accountId: num(p.account_id), whose: (text(p.whose) ?? 'mine') as Policy['whose'], nominee: text(p.nominee),
   }))
 }
 
