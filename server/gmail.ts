@@ -84,7 +84,8 @@ async function token(db: DatabaseSync, s: Saved, now: Live): Promise<string> {
   const answer = await ask('https://oauth2.googleapis.com/token', form({ client_id: s.key.id, ...(s.key.secret && { client_secret: s.key.secret }), refresh_token: s.refresh, grant_type: 'refresh_token' }))
   const t = await answer.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string }
   if (t.error === 'invalid_grant') {
-    save(db, { ...s, ended: true })
+    // Disconnecting while Google was answering ends the token too, and must not bring the mailbox back.
+    if (saved(db)?.refresh === s.refresh) save(db, { ...s, ended: true })
     throw bad('Google has ended the connection. Connect Gmail again.')
   }
   if (!answer.ok || !t.access_token) throw bad('Google did not answer as expected. Try again later.')

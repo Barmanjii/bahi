@@ -108,6 +108,15 @@ test('when Google ends the connection the person is told, and disconnecting forg
   assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'gmail'").get()!.value, 'null')
 })
 
+test('disconnecting while mails are being read does not bring the mailbox back', async () => {
+  const { call, connect, db } = server()
+  await connect()
+  google.refresh = () => { db.prepare("UPDATE settings SET value = 'null' WHERE key = 'gmail'").run(); return Response.json({ error: 'invalid_grant' }, { status: 400 }) }
+  mock.method(Date, 'now', () => new Date().getTime() + 2 * 36e5)
+  assert.equal((await call('POST', 'gmail/read', {})).status, 400)
+  assert.deepEqual([(await call('GET', 'setup')).json.mail].map((m) => [m.email, m.ended]), [[null, false]])
+})
+
 test('only real bank addresses count, and HTML becomes readable text', () => {
   for (const good of ['alerts@neem.bank.in', 'x@alerts.neem.bank.in', 'a@icicibank.com']) assert.ok(fromBank(good), good)
   for (const fake of ['a@bank.in.example', 'a@neembank.in', 'a@notsc.com', 'bank.in@example.com']) assert.ok(!fromBank(fake), fake)
