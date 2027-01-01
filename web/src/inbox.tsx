@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
 import type { InboxItem, MailBox } from '../../shared/types.ts'
-import { EditAccount, useAct } from './dialogs.tsx'
+import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { api, day, inside, useData } from './lib.ts'
 import type { Route } from './lib.ts'
@@ -157,6 +157,7 @@ export function InboxPage({ route }: { route: Route }) {
       </li>
     )
   }
+  const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}>Open its PDF</button>
   return (
     <>
       <PageHead title="Inbox" tools={<div className="head-tools"><button onClick={() => open(<PasteMail />)}>Paste a mail</button>{fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}</div>} />
@@ -167,7 +168,7 @@ export function InboxPage({ route }: { route: Route }) {
           <h2>{nameOf(id)}</h2>
           <ul>{items.map((i) => row(i, <>
             {i.kind === 'entry' && <select aria-label={`Category for ${i.who}`} value={categoryOf(i) ?? ''} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value ? Number(e.target.value) : null })}><CategoryOptions blank="Not sorted yet" /></select>}
-            <button onClick={() => skip([i])}>Skip</button><button className="primary" onClick={() => add([i])}>Add</button>
+            {openPdf(i)}<button onClick={() => skip([i])}>Skip</button><button className="primary" onClick={() => add([i])}>Add</button>
           </>))}</ul>
         </section>
       ))}
@@ -189,8 +190,8 @@ export function InboxPage({ route }: { route: Route }) {
       {unread.length > 0 && (
         <section className="sheet inbox">
           <h2><span>Could not read</span><button onClick={() => skip(unread)}>Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h2>
-          <p className="hint">These are about money, but nothing could be taken from their text. Open them in your mail and add what matters by hand.</p>
-          <ul>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker emoji="✉️" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span></li>)}</ul>
+          <p className="hint">These are about money, but nothing could be taken from their text. Open the attached statement here, or add what matters by hand.</p>
+          <ul>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker emoji="✉️" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</ul>
         </section>
       )}
     </>
