@@ -203,19 +203,19 @@ export function dues(db: DatabaseSync): Due[] {
   const names = new Map(all.map((a) => [a.id, a.name]))
   const cards = new Set(all.filter((a) => a.kind === 'card').map((a) => a.id))
   const out: Due[] = bills(db).filter((b) => !b.paidOn && b.dueDate <= until)
-    .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', accountId: b.accountId, id: b.id, onCard: false }))
+    .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', group: 'card', accountId: b.accountId, id: b.id, onCard: false }))
   for (const l of loans(db)) {
     if (l.direction !== 'borrowed' || !l.emi) continue
     const { next } = loanStatus({ ...l, emi: l.emi }, l.payments, addDays(now, -1))
-    if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
+    if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', group: 'loan', accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
   }
   const premiums = policies(db).filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
-  for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
+  for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', group: 'policy', accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
   for (const a of apps(db)) {
     // A premium on autopay is also found as a repeating charge. It is one payment.
     const premium = premiums.some((p) => p.premium === a.usual && Math.abs(daysBetween(p.dueOn!, a.next)) <= 5 && (p.accountId === null || p.accountId === a.accountId))
     if (a.active && !premium && a.next >= now && a.next <= until) {
-      out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
+      out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', group: a.group, accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))

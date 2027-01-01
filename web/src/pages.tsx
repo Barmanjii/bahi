@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { addDays, addMonths, daysBetween } from '../../shared/dates.ts'
+import { addMonths } from '../../shared/dates.ts'
 import { loanStatus } from '../../shared/loan.ts'
-import type { Account, Due, Line, MonthView, Transaction, YearView } from '../../shared/types.ts'
+import type { Account, Line, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
 import { PaceChart, YearChart } from './charts.tsx'
+import { DueList } from './dues.tsx'
 import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
@@ -63,50 +64,6 @@ function Side({ title, groups, total, month, empty, children }: { title: string;
       {children}
       <p className="side-total"><span>Total {title.toLowerCase().replace('money ', '')}</span><Money paise={total} /></p>
     </section>
-  )
-}
-
-/** What is left to pay this month. Next month waits in a closed list. */
-function DueList({ dues }: { dues: Due[] }) {
-  const { setup } = useLedger()
-  const act = useAct()
-  const account = (id: number | null) => setup.accounts.find((a) => a.id === id)?.name
-  const when = (d: Due) => {
-    const n = daysBetween(setup.today, d.date)
-    return n < 0 ? `${-n} ${n === -1 ? 'day' : 'days'} late` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? `In ${n} days` : day(d.date, setup.today)
-  }
-  const sum = (ds: Due[]) => ds.reduce((s, d) => s + d.amount, 0)
-  const month = setup.today.slice(0, 7), fromBank = dues.filter((d) => !d.onCard), onCard = dues.filter((d) => d.onCard)
-  const now = fromBank.filter((d) => d.date.slice(0, 7) <= month), later = fromBank.filter((d) => !now.includes(d))
-  const list = (rows: Due[]) => (
-      <ol>
-        {rows.map((d) => (
-          <li key={`${d.kind}${d.id}${d.name}${d.accountId}`} className={d.date < setup.today ? 'late' : ''}>
-            <span className="when">{when(d)}</span>
-            <span className="what">{d.kind === 'bill' ? <a href={`#/card?id=${d.accountId}&bill=${d.id}`}>{d.name}</a> : d.name}<small>{d.kind === 'app' ? `Expected on ${account(d.accountId)}` : d.kind === 'policy' ? (d.date < setup.today ? 'Insurance, the cover may have stopped' : 'Insurance') : d.kind === 'loan' ? (account(d.accountId) ? `EMI ${d.onCard ? 'on' : 'from'} ${account(d.accountId)}` : 'EMI') : 'Card bill'}</small></span>
-            <span className="how-much"><Money paise={d.amount} />
-              {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
-              {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}>Mark paid</button>}
-            </span>
-          </li>
-        ))}
-      </ol>
-  )
-  return (
-    <aside className="dues">
-      <h2>Still to pay in {monthName(month)}</h2>
-      {now.length > 0 ? <p className="dues-total"><Money paise={sum(now)} /></p> : <p className="hint">{dues.length ? `Nothing more is due in ${monthName(month)}.` : 'Nothing due. Add card bills and loans to see them here before they are late.'}</p>}
-      {list(now)}
-      {later.length > 0 && <details>
-        <summary>{rupees(sum(later))} more due by {day(addDays(setup.today, 31), setup.today)}</summary>
-        {list(later)}
-      </details>}
-      {onCard.length > 0 && <details>
-        <summary>{rupees(sum(onCard))} more will go on your cards</summary>
-        <p className="hint">You pay these later, as part of the card bill.</p>
-        {list(onCard)}
-      </details>}
-    </aside>
   )
 }
 

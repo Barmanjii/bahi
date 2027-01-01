@@ -138,6 +138,10 @@ main { --wide: 1480px; --side: clamp(20px, 3.4vw, 48px); margin: 14px 18px 18px 
 .notes b { font-weight: 600; }
 .dues details { padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
 summary { cursor: pointer; font-weight: 500; }
+.dues .switch { margin: 4px 0 10px; }
+.due-group summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 16px; align-items: center; gap: 8px 12px; margin-inline: -8px; padding: 4px 8px; border-radius: 8px; list-style: none; } .due-group summary::-webkit-details-marker { display: none; } .due-group summary:hover { background: var(--press); }
+.due-group summary .what small.late { color: var(--alert); font-weight: 600; } .due-group summary svg { width: 16px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; transition: transform .15s; } .due-group[open] summary svg { transform: rotate(180deg); }
+.due-group .bar { grid-column: 1 / -1; align-self: auto; } .due-group summary .money { font-size: var(--lead); font-weight: 600; } .due-group ol { padding-left: 14px; margin-left: 13px; border-left: 2px solid var(--crease); } .due-group li:first-child { border-top: 0; }
 details[open] summary { margin-bottom: 8px; }
 
 .on-phone { display: none; }
