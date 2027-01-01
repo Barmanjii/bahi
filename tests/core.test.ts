@@ -8,7 +8,7 @@ import { emojiFor } from '../shared/emoji.ts'
 import { premiumsAhead } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
-import { readAmount, readDate, readStatement } from '../server/importer.ts'
+import { guessKind, readAmount, readDate, readStatement } from '../server/importer.ts'
 
 test('month ends stay inside the month', () => {
   assert.equal(addMonthsToDate('2026-01-31', 1), '2026-02-28')
@@ -90,6 +90,10 @@ test('statement with heading lines, debit and credit columns', () => {
   assert.deepEqual(p.rows.map((r) => r.amount), [-25000, 9000000])
   assert.equal(p.rows[0].description, 'UPI/SHOP, ONE')
   assert.deepEqual(p.skipped, [{ line: 6, why: 'no date' }])
+})
+
+test('a category from another tool counts the way its name says', () => {
+  for (const [name, kind] of [['Loans and salary advance', 'loan'], ['Salary', 'income'], ['Credit card payment', 'moved'], ['Home loan EMI', 'loan'], ['Mutual funds', 'invest'], ['Gifts', 'spend']]) assert.equal(guessKind(name), kind, name)
 })
 
 test('a card year runs from fee to fee', () => {

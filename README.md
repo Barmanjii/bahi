@@ -74,8 +74,22 @@ Alerts are read by wording, so some banks or mail types may not be recognised ye
 
 Bahi reads CSV files. Save Excel statements as CSV first. PDF is not supported.
 
-1. Add the account or card under **Cards and accounts**.
-2. Choose **Add statement**, check the detected columns, and save.
+1. Choose **Add statement** and pick the file.
+2. Check the detected columns and where the entries will go, and save.
+
+A bank's own file is about one account, so add that account first under **Cards and accounts**. A file about several accounts needs a column that names them:
+
+```csv
+Date,Account,Description,Amount,Category
+2026-12-01,Home Bank,Salary,90000,Salary
+2026-12-05,Home Bank,Card payment,-5000,Card bills
+```
+
+- The first line has the headings. Use `Card` in place of `Account` for a file of card entries.
+- Dates are `2026-12-31` or day first, such as `31/12/2026`.
+- Money out and card purchases are minus. If purchases are plus in your file, tick the box that swaps the signs.
+- An account or card is matched by its name, or by the last four digits at the end of the name. One that is not in the book is added.
+- `Category` is optional. Use `Card bills` for card bill payments and `Own transfers` for moves between your own accounts, so they do not count as spending.
 
 Importing the same file again adds nothing. Remove an import under **Settings > Statements loaded**.
 

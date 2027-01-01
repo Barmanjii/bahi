@@ -5,7 +5,9 @@ test('the month thread can be read with the keyboard, and shows what is left at 
   const day = page.getByRole('slider', { name: 'Day' })
   const today = await day.getAttribute('aria-valuetext')
   await day.focus()
-  for (let i = 0; i < 12; i++) await day.press('ArrowLeft')
+  // On the 1st there is no earlier day to go to.
+  const key = (await day.inputValue()) === '0' ? 'ArrowRight' : 'ArrowLeft'
+  for (let i = 0; i < 12; i++) await day.press(key)
   await expect(day).not.toHaveAttribute('aria-valuetext', today!)
   await expect(page.locator('.readout')).toContainText('in the bank')
   const date = new Date(), last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()

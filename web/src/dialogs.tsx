@@ -207,7 +207,7 @@ export function EditCategory({ category }: { category?: Category }) {
   )
 }
 
-type Preview = ImportPreview & { accounts: string[] }
+type Preview = ImportPreview & { accounts: { name: string; is: string | null; kind: Account['kind'] }[]; newCategories: Pick<Category, 'name' | 'kind'>[] }
 
 /** Load a statement: choose, check what was read, then save. */
 export function ImportStatement() {
@@ -255,12 +255,15 @@ export function ImportStatement() {
             ? <Field label="Which account is this?" wide>{setup.accounts.length
               ? <select value={account} onChange={(e) => setAccount(e.target.value)}>{setup.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               : <small>Add the account first, under Cards and accounts.</small>}</Field>
-            : <p className="wide hint">Accounts in this file: {preview.accounts.join(', ')}</p>}
+            : <ul className="wide hint file-accounts">{preview.accounts.map((a) => <li key={a.name}><b>{a.name}</b>{a.is === null ? ` will be added as a new ${a.kind === 'card' ? 'card' : 'bank account'}` : a.is.toLowerCase() === a.name.toLowerCase() ? ' is in your book' : ` goes to ${a.is}`}</li>)}</ul>}
           {column('date', 'Date')}{column('description', 'Description')}
           {column('amount', 'Amount', true)}
           {m.amount === null && <>{column('debit', 'Money out', true)}{column('credit', 'Money in', true)}</>}
           <label className="check wide"><input type="checkbox" checked={m.flip} onChange={(e) => set({ flip: e.target.checked })} /> Purchases show as plus in this file, so swap the signs</label>
         </div>
+        {preview.newCategories.length > 0 && <details className="new-categories"><summary>{preview.newCategories.length === 1 ? '1 new category' : `${preview.newCategories.length} new categories`} will be added</summary>
+          <p className="hint">Check that card bill payments and moves between your own accounts do not count as spending. You can change this later in Settings.</p>
+          <dl>{preview.newCategories.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{KINDS[c.kind]}</dd></div>)}</dl></details>}
         <div className="scroll"><table className="plain"><caption>First entries, as they will be saved</caption><tbody>
           {preview.rows.map((r, i) => <tr key={i}><td>{r.date}</td><td className="clip">{r.description}</td><td className="right"><Money paise={r.amount} exact sign /></td></tr>)}
         </tbody></table></div>
@@ -272,7 +275,7 @@ export function ImportStatement() {
             say(`${r.added.toLocaleString('en-IN')} entries added${r.already ? `, ${r.already.toLocaleString('en-IN')} were already here` : ''}`)
             go('month')
           } catch (e) { setError((e as Error).message); setBusy(false) }
-        }}>Add {preview.total.toLocaleString('en-IN')} entries</button></footer>
+        }}>Add {preview.total === 1 ? '1 entry' : `${preview.total.toLocaleString('en-IN')} entries`}</button></footer>
       </>}
     </Dialog>
   )
