@@ -40,6 +40,7 @@ Open <http://localhost:4321>.
 | Insurance | For me, my family or both. Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
 | Appearance | Cover colour, paper, ink, pen and lettering per book, gold thread, paper book and digital styles, light and dark themes. |
+| Phone | Every page fits a phone, with the menu at the bottom and room for a finger. The demo can be added to a home screen. |
 | Backup | JSON export and restore per book. |
 
 ![Appearance settings](docs/looks.png)

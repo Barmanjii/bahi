@@ -13,3 +13,9 @@ for (const [page, title] of Object.entries(PAGES)) {
     expect(errors).toEqual([])
   })
 }
+
+test('links under a group leave room for a finger', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only for touch screens')
+  await page.goto('/#/repeating')
+  for (const name of ['Add to this group', 'Rename']) expect((await page.getByRole('button', { name }).first().boundingBox())!.height).toBeGreaterThanOrEqual(40)
+})

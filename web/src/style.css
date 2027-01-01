@@ -632,6 +632,9 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .banks td { padding: 0 !important; border: 0 !important; } .banks td:nth-child(2) { font-weight: 600; } .banks td:nth-child(3) { color: var(--ink-2); font-size: var(--small); grid-column: 1 / -1; } .banks td:nth-child(4) { grid-column: 1 / -1; text-align: left; margin-top: 8px; }
   .others div { grid-template-columns: 1fr; }
   .designs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare, .compare tbody, .compare tr { display: block; } .compare thead { display: none; } .compare tr { padding: 14px 16px; } .compare tr + tr { border-top: 1px solid var(--crease); }
+  .compare td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 !important; border: 0 !important; } .compare td:empty { display: none; } .compare td[data-head]::before { content: attr(data-head); color: var(--ink-2); }
+  .spine { padding-top: max(14px, env(safe-area-inset-top)); }
   .cards { grid-template-columns: minmax(0, 1fr); } .bill-bars { gap: 0; margin-inline: -14px; } .bill-bars button, .premiums .bill-bars > div { font-size: var(--tiny); } .premiums .bill-bars small { font-size: var(--tiny); }
   .chart { padding: 14px 10px; }
   .filters input { flex-basis: 100%; } .filters select { flex: 1 1 0; width: 0; min-width: 0; max-width: none; text-overflow: ellipsis; }
@@ -639,7 +642,8 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 @media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
 @media (max-width: 360px) { .weave-title { flex-wrap: wrap; } .brand .mini { display: none; } .spine { gap: 4px; padding-inline: 10px; } .spine-actions { gap: 4px; } .spine-actions button { padding: 3px 7px; font-size: var(--small); } .weave h1 { font-size: var(--title); } }
 @media (max-width: 600px) {
-  .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; justify-content: start; } .needle .pen { width: 52px; height: 52px; } .readout { min-height: 72px; } .needle { top: 72px; } .thread input { top: 72px; }
+  .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px 16px; } .weave dl:has(> div:nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }
+  .weave-title:has(.head-tools > .switch) { flex-wrap: wrap; } .weave-title:has(.head-tools > .switch) h1 { flex: 1 0 100%; } .needle .pen { width: 52px; height: 52px; } .readout { min-height: 72px; } .needle { top: 72px; } .thread input { top: 72px; }
 }
 @media (max-width: 600px) {
   /* On a phone the dialog is a sheet that comes up from the bottom, within reach of a thumb. */
@@ -680,3 +684,10 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 @keyframes along { 0% { opacity: 1; transform: translateX(0); } 92% { opacity: 1; } 100% { opacity: 0; transform: translateX(100%); } }
 @keyframes scribble { 0%, 100% { translate: 0 0; rotate: 0deg; } 30% { translate: 1px -6px; rotate: -4deg; } 70% { translate: 0 3px; rotate: 3deg; } }
 .line-name:has(.icon), .app-group h2 > span { display: flex; align-items: center; gap: 8px; }
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  button.small, .back, .stepper button { min-height: 40px; }
+  :is(.link, summary, .bare, .group-tools .link) { min-height: 40px; } .link, .back, .bare { display: inline-flex; align-items: center; }
+  .due-group ol { padding-left: 10px; }
+  .check input { width: 22px; height: 22px; }
+}
