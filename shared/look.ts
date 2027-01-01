@@ -4,7 +4,7 @@ export const COVERS = { red: 'Red', green: 'Green', blue: 'Blue', brown: 'Brown'
 export const PAPERS = { cream: 'Cream', white: 'White', squared: 'Squared' } as const
 export const INKS = { blue: 'Blue', black: 'Black', green: 'Green', violet: 'Violet' } as const
 export const PENS = { fountain: 'Fountain pen', ballpoint: 'Ballpoint', pencil: 'Pencil', none: 'No pen' } as const
-export const LETTERS = { hand: 'Handwriting', print: 'Print' } as const
+export const LETTERS = { print: 'Print', script: 'Handwriting' } as const
 export const STYLES = { thread: 'Gold thread', book: 'Paper book', digital: 'Digital' } as const
 
 export interface Look {
@@ -27,11 +27,11 @@ export const CHOICES: { [K in keyof Look]: { label: string; options: Record<Look
 
 /** Ready made designs. New books start with the first one. */
 export const DESIGNS: { name: string; look: Look }[] = [
-  { name: 'Gold thread', look: { style: 'thread', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'hand' } },
-  { name: 'Bahi khata', look: { style: 'book', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'hand' } },
+  { name: 'Gold thread', look: { style: 'thread', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'print' } },
+  { name: 'Bahi khata', look: { style: 'book', cover: 'red', paper: 'cream', ink: 'blue', pen: 'fountain', letters: 'print' } },
   { name: 'Office ledger', look: { style: 'book', cover: 'green', paper: 'cream', ink: 'black', pen: 'ballpoint', letters: 'print' } },
-  { name: 'School notebook', look: { style: 'book', cover: 'blue', paper: 'squared', ink: 'violet', pen: 'pencil', letters: 'hand' } },
-  { name: 'Black diary', look: { style: 'book', cover: 'black', paper: 'white', ink: 'black', pen: 'fountain', letters: 'hand' } },
+  { name: 'School notebook', look: { style: 'book', cover: 'blue', paper: 'squared', ink: 'violet', pen: 'pencil', letters: 'print' } },
+  { name: 'Black diary', look: { style: 'book', cover: 'black', paper: 'white', ink: 'black', pen: 'fountain', letters: 'print' } },
   { name: 'Digital', look: { style: 'digital', cover: 'blue', paper: 'white', ink: 'black', pen: 'none', letters: 'print' } },
 ]
 

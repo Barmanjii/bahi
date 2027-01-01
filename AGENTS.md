@@ -25,7 +25,8 @@ npm run demo           # http://localhost:4321 with sample data
 
 ## Design
 
-- `Anek` sets what the app prints. `--hand` sets what the user wrote. Dense tables stay in print.
+- One font, `Anek`, everywhere. `--hand` sets what the user wrote, and is the same font unless they pick Handwriting. Dense tables stay in print.
+- Text sizes are `--tiny`, `--small`, `--text`, `--lead`, `--title` and `--head`. Do not write a size in pixels.
 - Use the CSS variables in `web/src/style.css`. Write colours as `light-dark(light, dark)`.
 - Appearance options are declared in `shared/look.ts`. Each needs a matching `[data-…]` rule in `style.css`.
 - Text contrast is at least 4.5:1. Colour is never the only signal.

@@ -71,6 +71,9 @@ test('two books with the same name get separate files, also when the name has no
 
 test('an unknown look falls back, and bad requests are refused', async () => {
   assert.deepEqual(readLook({ cover: 'neon', ink: 'green', pen: 'toString' }), { ...PLAIN_LOOK, ink: 'green' })
+  // Every book used to start with handwriting, saved as `hand`. Those now open in the one clean font.
+  assert.equal(readLook({ letters: 'hand' }).letters, 'print')
+  assert.equal(readLook({ letters: 'script' }).letters, 'script')
   const { call } = fresh()
   assert.equal((await call('POST', '/api/books', { name: 'X', template: 'constructor', look: {} })).status, 400)
   assert.equal((await call('POST', '/api/books', { name: '', template: 'blank', look: {} })).status, 400)
