@@ -370,18 +370,18 @@ test('card fee, rewards and yearly limits follow the card year', async () => {
 test('a backup and a ledger file from version 1 still open', async () => {
   const a = fresh(), b = fresh()
   fillDemo(a.db)
-  const { card_terms, card_points, card_uses, policies, ...old } = (await a.call('GET', '/api/export')).json
+  const { card_terms, card_points, card_uses, policies, planned, ...old } = (await a.call('GET', '/api/export')).json
   assert.equal((await b.call('POST', '/api/restore', { ...old, version: 1 })).status, 200)
   assert.equal((await b.call('GET', '/api/setup')).json.accounts.length, 4)
   assert.equal((await b.call('POST', '/api/restore', old)).status, 400)
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; DROP TABLE planned; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 8)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 9)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })
@@ -406,4 +406,38 @@ test('a premium is due once, moves on when paid, and is not counted twice with i
   await call('PUT', '/api/policies/1', { ...policy, whose: 'family', nominee: 'Ma' })
   assert.deepEqual((({ whose, nominee }) => [whose, nominee])((await call('GET', '/api/setup')).json.policies[0]), ['family', 'Ma'])
   assert.equal((await call('PUT', '/api/policies/1', { ...policy, whose: 'neighbour' })).status, 400)
+})
+
+test('a planned payment is due until it is paid by hand or shows up in a statement', async () => {
+  const { call } = fresh()
+  const now = today(), due = addDays(now, 1), month = `/api/month/${now.slice(0, 7)}`
+  const dues = async () => (await call('GET', month)).json.dues.map((d: any) => [d.name, d.group, d.date])
+  await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
+  const sip = { group: 'sip', amount: 200000, every: 'month', dueOn: due, accountId: 1 }
+  for (const name of ['Lotus Fund', 'Kite Fund']) assert.equal((await call('POST', '/api/planned', { ...sip, name })).status, 200)
+  await call('POST', '/api/planned', { name: 'Rent', group: 'bill', amount: 1000000, every: 'month', dueOn: due })
+  const next = addMonthsToDate(due, 1), soon = (rows: [string, string, string][]) => rows.filter((r) => r[2] <= addDays(now, 31))
+  assert.deepEqual(await dues(), [['Lotus Fund', 'sip', due], ['Kite Fund', 'sip', due], ['Rent', 'bill', due]])
+
+  // One entry pays one of two SIPs at the same price, and the other stays due.
+  await call('POST', '/api/transactions', { accountId: 1, date: now, amount: -200000, description: 'Fund house' })
+  assert.deepEqual((await dues()).filter((d: string[]) => d[2] === due).map((d: string[]) => d[0]), ['Kite Fund', 'Rent'])
+
+  assert.equal((await call('POST', '/api/planned/3/paid', { dueOn: due })).status, 200)
+  assert.equal((await call('POST', '/api/planned/3/paid', { dueOn: due })).status, 400)
+  assert.deepEqual((await dues()).filter((d: string[]) => d[0] === 'Rent'), soon([['Rent', 'bill', next]]))
+  assert.equal((await call('POST', '/api/planned', { ...sip, name: 'Odd', every: 'day' })).status, 400)
+})
+
+test('a planned payment that is also found in statements counts once, and rent saved as insurance can be moved', async () => {
+  const { call } = fresh()
+  const now = today(), due = addDays(now, 4), month = `/api/month/${now.slice(0, 7)}`
+  await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
+  for (const back of [1, 2, 3, 4]) await call('POST', '/api/transactions', { accountId: 1, date: addMonthsToDate(due, -back), amount: -900000, description: 'Lakeview Homes' })
+  await call('POST', '/api/policies', { kind: 'other', name: 'Rent', premium: 900000, every: 'month', dueOn: due, note: 'To the owner' })
+  assert.equal((await call('POST', '/api/policies/1/move', { group: 'bill' })).status, 200)
+  const { policies, planned } = (await call('GET', '/api/setup')).json
+  assert.deepEqual([policies.length, planned[0].name, planned[0].group, planned[0].dueOn, planned[0].note], [0, 'Rent', 'bill', due, 'To the owner'])
+  assert.deepEqual((await call('GET', month)).json.dues.map((d: any) => [d.name, d.kind]), [['Rent', 'planned']])
+  assert.equal((await call('POST', '/api/policies/1/move', { group: 'bill' })).status, 404)
 })

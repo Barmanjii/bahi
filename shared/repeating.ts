@@ -1,4 +1,5 @@
-import type { AppRow, CategoryKind } from './types.ts'
+import { daysBetween } from './dates.ts'
+import type { AppRow, CategoryKind, Planned } from './types.ts'
 
 /** The groups of repeating charges: apps and memberships, bills you live by, and money put away. */
 export const GROUPS = { subscription: 'Subscription', bill: 'Bill', sip: 'SIP' } as const
@@ -16,3 +17,13 @@ export function guessGroup(merchant: string, category: string | null, kind: Cate
 /** What repeating charges come to in a month, with weekly and yearly ones spread out. */
 export const aMonth = (rows: Pick<AppRow, 'every' | 'usual'>[]) =>
   rows.reduce((s, a) => s + (a.every === 'month' ? a.usual : a.every === 'year' ? a.usual / 12 : (a.usual * 52) / 12), 0)
+
+/** The repeating charges that are not also a planned payment. The same payment can be added by hand and found in statements, and it counts once. */
+export function notPlanned<T extends Pick<AppRow, 'usual' | 'accountId' | 'next'>>(found: T[], planned: Planned[]): T[] {
+  const left = [...planned]
+  return found.filter((a) => {
+    const at = left.findIndex((p) => p.dueOn && p.amount === a.usual && (p.accountId === null || p.accountId === a.accountId) && Math.abs(daysBetween(p.dueOn, a.next)) <= 5)
+    if (at >= 0) left.splice(at, 1)
+    return at < 0
+  })
+}

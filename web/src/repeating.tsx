@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
-import { GROUPS, aMonth } from '../../shared/repeating.ts'
+import { GROUPS, aMonth, notPlanned } from '../../shared/repeating.ts'
 import type { Group } from '../../shared/repeating.ts'
-import type { AppRow } from '../../shared/types.ts'
+import { MONTHS } from '../../shared/policies.ts'
+import type { AppRow, Planned } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { api, day, go, rupees, useData } from './lib.ts'
+import { EditPlanned } from './planned.tsx'
+import { EVERY } from './policies.tsx'
 import { Choice, Dialog, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 const ABOUT: Record<Group, { title: string; about: string }> = {
@@ -15,6 +18,8 @@ const ABOUT: Record<Group, { title: string; about: string }> = {
 }
 const GROUP_KEYS = Object.keys(GROUPS) as Group[]
 const each = { week: 'a week', month: 'a month', year: 'a year' }
+/** What planned payments come to in a month. One that is paid only once is not a monthly cost. */
+const monthly = (rows: Planned[]) => rows.reduce((s, p) => s + (MONTHS[p.every] ? p.amount / MONTHS[p.every] : 0), 0)
 const moved = (r: AppRow) => Math.abs(r.change) >= r.usual * 0.05
 
 function useSticker() {
@@ -53,20 +58,28 @@ export function RepeatingPage() {
   const { data, error } = useData<AppRow[]>('apps', version)
   if (error) return <Problem text={error} />
   if (!data) return null
-  const active = data.filter((a) => a.active), stopped = data.filter((a) => !a.active)
-  const groups = GROUP_KEYS.map((key) => ({ key, rows: active.filter((r) => r.group === key).sort((a, b) => aMonth([b]) - aMonth([a])) })).filter((g) => g.rows.length)
-  const spent = groups.filter((g) => g.key !== 'sip').flatMap((g) => g.rows)
+  const plans = setup.planned.filter((p) => p.dueOn)
+  const active = notPlanned(data.filter((a) => a.active), plans), stopped = data.filter((a) => !a.active)
+  const groups = GROUP_KEYS.map((key) => ({ key, rows: active.filter((r) => r.group === key).sort((a, b) => aMonth([b]) - aMonth([a])), plans: plans.filter((p) => p.group === key) }))
+    .map((g) => ({ ...g, month: aMonth(g.rows) + monthly(g.plans) })).filter((g) => g.rows.length || g.plans.length)
+  const spent = Math.round(groups.filter((g) => g.key !== 'sip').reduce((s, g) => s + g.month, 0))
   return (
     <>
-      <PageHead title="Repeating charges" tools={!threaded && active.length > 0 && <p className="head-note">About <b>{rupees(Math.round(aMonth(spent)))}</b> a month, without SIPs</p>}
-        label="Leaves every month, without SIPs" figure={active.length ? Math.round(aMonth(spent)) : null} facts={groups.map((g) => [ABOUT[g.key].title, rupees(Math.round(aMonth(g.rows)))])} />
-      {data.length === 0 && <Empty title="No repeating charges found yet"><p>Three monthly payments to the same app, at about the same price, are enough to show up here.</p></Empty>}
+      <PageHead title="Repeating charges" tools={<div className="head-tools">{!threaded && groups.length > 0 && <p className="head-note">About <b>{rupees(spent)}</b> a month, without SIPs</p>}<button className="primary" onClick={() => open(<EditPlanned />)}>Add a payment</button></div>}
+        label="Leaves every month, without SIPs" figure={groups.length ? spent : null} facts={groups.map((g) => [ABOUT[g.key].title, rupees(Math.round(g.month))])} />
+      {data.length === 0 && !groups.length && <Empty title="No repeating charges found yet"><p>Add your rent and SIPs here. Three monthly payments to the same app, at about the same price, are enough to show up here.</p></Empty>}
       <div className="app-map">
-        {groups.map(({ key, rows }) => (
+        {groups.map(({ key, rows, plans: own, month }) => (
           <section key={key} className="app-group">
-            <h2><span>{ABOUT[key].title}</span><small>{rupees(Math.round(aMonth(rows) * 12))} a year</small></h2>
+            <h2><span>{ABOUT[key].title}</span><small>{rupees(Math.round(month * 12))} a year</small></h2>
             <p className="hint">{ABOUT[key].about}</p>
-            <ul>{rows.map((r) => (
+            <ul>{own.map((p) => (
+              <li key={`planned${p.id}`}><button className="app" onClick={() => open(<EditPlanned plan={p} />)}>
+                <Sticker emoji={emojiFor(p.name, GROUPS[key], key === 'sip' ? 'invest' : null, -1)} />
+                <span className="app-name">{p.name}<small>Next on {[day(p.dueOn!, setup.today), setup.accounts.find((a) => a.id === p.accountId)?.name].filter(Boolean).join(', ')}</small></span>
+                <span className="app-cost"><Money paise={p.amount} /><small>{EVERY[p.every].toLowerCase()}</small></span>
+              </button></li>
+            ))}{rows.map((r) => (
               <li key={`${r.accountId}${r.merchant}`}><button className="app" onClick={() => open(<OneCharge row={r} />)}>
                 {sticker(r)}
                 <span className="app-name">{r.merchant}<small>{r.next < setup.today ? 'Was expected' : 'Next'} around {day(r.next, setup.today)}, {setup.accounts.find((a) => a.id === r.accountId)?.name}</small></span>
@@ -82,7 +95,7 @@ export function RepeatingPage() {
           <div className="scroll"><table className="sheet"><tbody>{stopped.map((r) => <tr key={`${r.accountId}${r.merchant}`}><td>{r.merchant}</td><td>{setup.accounts.find((a) => a.id === r.accountId)?.name}</td><td className="right"><Money paise={r.usual} /> {each[r.every]}</td><td className="right">Last on {day(r.last, setup.today)}</td></tr>)}</tbody></table></div>
         </details>
       )}
-      <p className="hint block">Worked out from payments already made. A new autopay shows up after it has charged a few times. Open a charge to move it to another group.</p>
+      <p className="hint block">The rest is worked out from payments already made, so a new autopay shows up after it has charged a few times. Open a charge to move it to another group.</p>
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { daysBetween } from '../../shared/dates.ts'
 import { aYear, premiumsAhead } from '../../shared/policies.ts'
+import { GROUPS } from '../../shared/repeating.ts'
 import type { Policy, Whose } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
@@ -10,7 +11,7 @@ import { AccountSelect, AmountInput, Choice, Dialog, Empty, Field, Form, Money, 
 
 const TYPES: Record<Policy['kind'], string> = { health: 'Health', life: 'Life', vehicle: 'Vehicle', other: 'Other' }
 const EMOJI: Record<Policy['kind'], string> = { health: '🩺', life: '❤️', vehicle: '🛵', other: '🛡️' }
-const EVERY: Record<Policy['every'], string> = { month: 'Every month', quarter: 'Every 3 months', half: 'Every 6 months', year: 'Every year', once: 'Only once' }
+export const EVERY: Record<Policy['every'], string> = { month: 'Every month', quarter: 'Every 3 months', half: 'Every 6 months', year: 'Every year', once: 'Only once' }
 const WHOSE: Record<Whose, string> = { mine: 'Mine', family: 'Family', both: 'Both' }
 
 function PolicyCard({ policy: p }: { policy: Policy }) {
@@ -93,6 +94,8 @@ export function InsurancePage({ route }: { route: Route }) {
 }
 
 function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Whose }) {
+  const { close } = useLedger(), act = useAct()
+  const [into, setInto] = useState('')
   const [who, setWho] = useState<Whose>(p?.whose ?? whose)
   return (
     <Dialog title={p ? p.name : 'Add a policy'}>
@@ -117,6 +120,13 @@ function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Wh
         <Field label="Nominee"><input name="nominee" defaultValue={p?.nominee ?? ''} maxLength={100} autoComplete="off" /></Field>
         <Field label="Good to know" hint="What it leaves out, waiting periods" wide><textarea name="note" rows={3} defaultValue={p?.note ?? ''} maxLength={500} /></Field>
       </Form>
+      {p && (
+        <div className="merge">
+          <label htmlFor="move">Not insurance? Move it to your repeating charges</label>
+          <select id="move" value={into} onChange={(e) => setInto(e.target.value)}><option value="">Choose what it is</option>{Object.entries(GROUPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <button disabled={!into} onClick={async () => { if (await act(() => api(`policies/${p.id}/move`, 'POST', { group: into }), `${p.name} moved`)) close() }}>Move</button>
+        </div>
+      )}
     </Dialog>
   )
 }

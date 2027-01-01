@@ -57,6 +57,13 @@ export interface Policy {
   /** Who it is for. A policy added before this was asked counts as mine. */
   whose: Whose; nominee: string | null
 }
+/** A payment the person knows is coming, such as rent or a SIP. */
+export interface Planned {
+  id: number; name: string; group: Group; amount: number; every: PolicyEvery; accountId: number | null
+  /** The next one that is not paid yet. Null once there are no more. */
+  dueOn: string | null
+  endsOn: string | null; note: string | null
+}
 export type Whose = 'mine' | 'family' | 'both'
 export type PolicyEvery = 'month' | 'quarter' | 'half' | 'year' | 'once'
 /** Something found in a mail from a bank, waiting to be added or skipped. */
@@ -89,7 +96,7 @@ export interface Loan {
 export interface Line { categoryId: number | null; name: string; total: number; count: number; limit: number | null }
 /** What a payment is for, which is how the month page groups what is left to pay. */
 export type DueGroup = 'card' | 'loan' | 'policy' | Group
-export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app' | 'policy'; accountId: number | null; id: number | null
+export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app' | 'policy' | 'planned'; accountId: number | null; id: number | null
   group: DueGroup
   /** Lands on a card, so it is paid later as part of that card's bill. */
   onCard: boolean
@@ -135,7 +142,7 @@ export interface PatternView {
   week: number[]
   places: { merchant: string; categoryId: number | null; times: number; total: number }[]
 }
-export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; planned: Planned[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

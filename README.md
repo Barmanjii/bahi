@@ -30,11 +30,11 @@ Open <http://localhost:4321>.
 
 | Area | Details |
 | --- | --- |
-| Month and year | Income, spending, loan repayments and investments. Category limits, what is still to pay this month and what is due next. Calendar or April to March years. |
+| Month and year | Income, spending, loan repayments and investments. Category limits, and what is still to pay as one total for each type, such as SIPs or card bills, that opens to show its parts. Calendar or April to March years. |
 | Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV and PDF statement import with duplicate detection. Search, filters, and category rules per merchant. |
 | Inbox | Finds payments and bills in your bank's mails, from Gmail or pasted, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
-| Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
+| Repeating charges | Add rent, SIPs and bills before they are due, and they are marked as paid when a statement brings them. Others are found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
 | Spend less | Subscriptions, habits and fees that could go, each with what it would keep in a year. Six month trends by category, the dearest days of the week and where the money goes. |
 | Loans | EMI schedule, interest left, effect of paying extra. Money borrowed from or lent to friends. Why you took it, what was agreed, and what closing it today would cost and save. |
 | Insurance | For me, my family or both. Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
