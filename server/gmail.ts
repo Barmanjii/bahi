@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { MailBox } from '../shared/types.ts'
 import { readSetting, writeSetting } from './db.ts'
 import { bad } from './http.ts'
-import { takeMails } from './inbox.ts'
+import { addFromInbox, inbox, takeMails } from './inbox.ts'
 import { fromBank, readMail, SENDERS, textOf } from './mail.ts'
 import type { Mail } from './mail.ts'
 
@@ -18,7 +18,7 @@ const SHARED: Key | null = null
 const BATCH = 40
 
 interface Key { id: string; secret: string }
-interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean }
+interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
 interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number }
 interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
 
@@ -32,7 +32,7 @@ const save = (db: DatabaseSync, value: Saved | null) => writeSetting(db, 'gmail'
 /** The connected mailbox, without anything secret. */
 export function mailBox(db: DatabaseSync): MailBox {
   const s = saved(db)
-  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, ownKey: SHARED === null }
+  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, auto: s?.auto === true, ownKey: SHARED === null }
 }
 
 async function ask(url: string, init: RequestInit = {}): Promise<Response> {
@@ -118,12 +118,27 @@ const bodies = (p: Part): string[] => [
 export function toMail(m: Message): Mail | null {
   const header = (name: string) => m.payload.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
   const from = header('from').match(/<([^<>]+)>\s*$/)?.[1] ?? header('from').trim()
-  if (!fromBank(from) || /\bdmarc=fail/i.test(header('authentication-results'))) return null
+  // Google writes its own result on top. Quoted parts are left out, because the sender chooses them.
+  const checks = header('authentication-results').replace(/"[^"]*"/g, '')
+  if (!fromBank(from) || /\bdmarc=fail/i.test(checks)) return null
   const day = new Date(Number(m.internalDate)), pad = (n: number) => String(n).padStart(2, '0')
-  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}` }
+  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, proven: /^\s*mx\.google\.com;.*;\s*dmarc=pass\b/is.test(checks) }
   // Some banks send a plain copy that says nothing, so the copy that can be read wins.
   const texts = bodies(m.payload), good = texts.find((text) => { const r = readMail({ ...mail, text }); return r && r.kind !== 'unread' })
   return { ...mail, text: good ?? texts.join('\n\n') }
+}
+
+/** Chooses whether payments and bills go into the book by themselves. Turning it on also adds the ones that wait. */
+export function setAuto(db: DatabaseSync, auto: boolean) {
+  const s = saved(db)
+  if (!s) throw bad('Connect Gmail first.')
+  save(db, { ...s, auto })
+  if (auto) addKnown(db)
+}
+/** Adds what Google proved to be from the bank, for an account that the book knows. The rest waits for the person, and so does a pasted mail. */
+function addKnown(db: DatabaseSync) {
+  const sure = inbox(db).filter((i) => i.proven && i.accountId !== null && i.kind !== 'unread')
+  return addFromInbox(db, sure.map((i) => ({ id: i.id, categoryId: i.categoryId, again: false }))).added
 }
 
 /** Reads the next few mails. Call it again while `left` is more than zero. */
@@ -156,11 +171,12 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
   // Disconnected, or connected to another mailbox, while Google was answering.
   if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0 }
   const { found } = takeMails(db, mails), done = new Set(batch)
+  if (saved(db)!.auto) addKnown(db)
   now.queue = now.queue?.filter((id) => !done.has(id))
   const left = now.queue?.length ?? 0, total = now.total
   if (!left) {
     now.queue = undefined
-    save(db, { ...s, since: now.began, readAt: Date.now() })
+    save(db, { ...saved(db)!, since: now.began, readAt: Date.now() })
   }
   return { found, left, total }
 }

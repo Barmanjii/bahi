@@ -117,6 +117,35 @@ test('the PDF of a statement mail is fetched when asked for, and only from mails
   assert.equal((await call('GET', `inbox/${pasted.id}/pdf`)).status, 400)
 })
 
+test('payments go in by themselves only when asked to, for a known card, and a pasted mail still waits', async () => {
+  const { call, connect } = server()
+  await connect()
+  const proof = (value: string) => [{ name: 'Authentication-Results', value }], good = proof('mx.google.com; dkim=pass; dmarc=pass (p=REJECT) header.from=neem.bank.in')
+  await call('POST', 'accounts', { name: 'Gold card', kind: 'card', last4: '4821' })
+  google.messages = [message('a1', 'alerts@neem.bank.in', spent('DOSA CORNER'), good), message('a2', 'alerts@neem.bank.in', spent('KITE SHOP', 250).replace('4821', '9999'), good)]
+  await call('POST', 'gmail/read', {})
+  assert.equal((await call('GET', 'transactions')).json.count, 0)
+  assert.equal((await call('PUT', 'gmail/auto', { auto: true })).status, 200)
+  assert.equal((await call('GET', 'setup')).json.mail.auto, true)
+  assert.equal((await call('GET', 'transactions')).json.count, 1)
+  assert.equal((await call('GET', 'inbox')).json.length, 1)
+
+  google.messages.push(message('a3', 'alerts@neem.bank.in', spent('TEA STALL', 30), good))
+  for (let n = 0; n < 2; n++) await call('POST', 'gmail/read', {})
+  assert.equal((await call('GET', 'transactions')).json.count, 2)
+  assert.equal((await call('GET', 'setup')).json.mail.auto, true)
+
+  // Not proven by Google, and one where the sender only claims it is.
+  google.messages.push(message('a4', 'alerts@neem.bank.in', spent('NO PROOF', 40)), message('a5', 'alerts@neem.bank.in', spent('CLAIMED', 50), proof('mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass"@example.com')))
+  // A statement and its reminder are one bill.
+  const bill = `Your statement for the card ending 4821 is ready. Total amount due: Rs 900.00. Minimum amount due: Rs 60.00. Payment due date: ${dmy}.`
+  google.messages.push(message('a6', 'alerts@neem.bank.in', bill, good), message('a7', 'alerts@neem.bank.in', bill, good))
+  await call('POST', 'gmail/read', {})
+  assert.equal((await call('GET', 'transactions')).json.count, 2)
+  assert.equal((await call('GET', 'setup')).json.bills.length, 1)
+  assert.deepEqual((await call('GET', 'inbox')).json.map((i: any) => i.amount).sort(), [-4000, -5000, -25000].sort())
+})
+
 test('when Google ends the connection the person is told, and disconnecting forgets the mailbox', async () => {
   const { call, connect, db } = server()
   await connect()

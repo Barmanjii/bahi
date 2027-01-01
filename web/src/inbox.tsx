@@ -73,12 +73,20 @@ async function readAll(step: (s: { found: number; left: number; total: number })
   }
   return all
 }
-const isStale = (mail: MailBox) => mail.email !== null && !mail.ended && (!mail.readAt || Date.now() - mail.readAt > 30 * 60_000)
+/** How often new mails are looked for while the app is open. */
+const EVERY = 5 * 60_000
+const isStale = (mail: MailBox) => mail.email !== null && !mail.ended && (!mail.readAt || Date.now() - mail.readAt > EVERY)
 
-/** Reads new mails quietly when the app opens on a page other than the inbox, which does it in view. */
+/** Reads new mails quietly while the app is open. On the inbox the first read is done in view. */
 export function useMailAtStart(mail: MailBox | undefined, elsewhere: boolean, changed: () => void) {
   const known = mail !== undefined
   useEffect(() => { if (mail && elsewhere && isStale(mail)) readAll((s) => { if (s.found) changed() }).catch(() => {}) }, [known])
+  const box = mail && !mail.ended ? mail.email : null
+  useEffect(() => {
+    if (!box) return
+    const timer = setInterval(() => { if (!document.hidden) readAll((s) => { if (s.found) changed() }).catch(() => {}) }, EVERY)
+    return () => clearInterval(timer)
+  }, [box])
 }
 
 const CAME_BACK: Record<string, string> = {
@@ -116,6 +124,7 @@ function Mailbox({ cameBack }: { cameBack: string | null }) {
         {mail.email && <button onClick={async () => { const { told } = await api<{ told: boolean }>('gmail', 'DELETE'); await act(async () => {}, told ? 'Gmail disconnected' : 'Disconnected here. Google could not be told, so remove Bahi in your Google account too') }}>Disconnect</button>}
         {mail.email && !mail.ended ? <button className="primary" disabled={progress !== null} onClick={read}>Read now</button> : <button className="primary" onClick={() => open(<ConnectGmail />)}>Connect Gmail</button>}
       </div>
+      {mail.email && !mail.ended && <label className="check auto"><input type="checkbox" checked={mail.auto} onChange={(e) => act(() => api('gmail/auto', 'PUT', { auto: e.target.checked }), e.target.checked ? 'New payments go in by themselves' : 'New payments wait for you here')} /> Add payments and bills by themselves when the card or account is known</label>}
       {error && <Problem text={error} />}
     </section>
   )

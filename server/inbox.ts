@@ -21,8 +21,8 @@ function accountFor(db: DatabaseSync, last4: string | null) {
 /** Reads mails into the inbox. Only what was found is kept, never the mail itself, and a mail read before is left alone. */
 export function takeMails(db: DatabaseSync, mails: Mail[]) {
   const known = db.prepare('SELECT 1 FROM inbox WHERE mail_id = ?')
-  const add = db.prepare(`INSERT INTO inbox (mail_id, kind, state, sender, subject, received_on, last4, account_id, date, description, amount, minimum, due_on)
-    VALUES (?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const add = db.prepare(`INSERT INTO inbox (mail_id, kind, state, sender, subject, received_on, last4, account_id, date, description, amount, minimum, due_on, proven)
+    VALUES (?, ?, 'new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
   return atomically(db, () => {
     let found = 0
     for (const mail of mails) {
@@ -30,7 +30,7 @@ export function takeMails(db: DatabaseSync, mails: Mail[]) {
       if (!r) continue
       const entry = r.kind === 'entry' ? r : null, bill = r.kind === 'bill' ? r : null
       add.run(mail.id, r.kind, mail.from.slice(0, 200), mail.subject.slice(0, 200), mail.date, r.last4, accountFor(db, r.last4),
-        entry?.date ?? null, entry?.description ?? null, entry?.amount ?? bill?.total ?? null, bill?.minimum ?? null, bill?.dueOn ?? null)
+        entry?.date ?? null, entry?.description ?? null, entry?.amount ?? bill?.total ?? null, bill?.minimum ?? null, bill?.dueOn ?? null, mail.proven ? 1 : 0)
       found++
     }
     return { found }
@@ -58,7 +58,7 @@ export function inbox(db: DatabaseSync): InboxItem[] {
     return {
       id: Number(r.id), kind: r.kind as InboxItem['kind'], sender: String(r.sender), subject: String(r.subject), receivedOn: String(r.received_on),
       last4: text(r.last4), accountId: account, date: text(r.date), who, description: text(r.description), amount: num(r.amount),
-      minimum: num(r.minimum), dueOn: text(r.due_on), have, attached: r.kind !== 'entry' && String(r.mail_id).startsWith('gmail:'),
+      minimum: num(r.minimum), dueOn: text(r.due_on), have, proven: r.proven === 1, attached: r.kind !== 'entry' && String(r.mail_id).startsWith('gmail:'),
       categoryId: who === null ? null : num(sorted.get(who, who)!.id) ?? guess(r, who),
     }
   })
@@ -69,6 +69,7 @@ export function addFromInbox(db: DatabaseSync, chosen: { id: number; categoryId:
   const waiting = new Map(inbox(db).map((i) => [i.id, i]))
   const mailId = db.prepare('SELECT mail_id FROM inbox WHERE id = ?')
   const entry = db.prepare('INSERT INTO transactions (account_id, date, description, merchant, amount, category_id, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const billed = db.prepare('SELECT 1 FROM bills WHERE account_id = ? AND due_date = ?')
   const bill = db.prepare('INSERT INTO bills (account_id, statement_date, due_date, total, minimum) VALUES (?, ?, ?, ?, ?)')
   const done = db.prepare("UPDATE inbox SET state = 'added', transaction_id = ? WHERE id = ?")
   return atomically(db, () => {
@@ -79,6 +80,8 @@ export function addFromInbox(db: DatabaseSync, chosen: { id: number; categoryId:
       waiting.delete(id)
       if (!i || i.accountId === null || i.kind === 'unread') continue
       if (i.have !== null && !again) { done.run(i.kind === 'entry' ? i.have : null, id); continue }
+      // A statement and its reminder can arrive together, and are one bill.
+      if (i.kind === 'bill' && !again && billed.get(i.accountId, i.dueOn)) { done.run(null, id); continue }
       if (i.kind === 'bill') { bill.run(i.accountId, i.receivedOn, i.dueOn, i.amount, i.minimum); done.run(null, id) }
       else done.run(Number(entry.run(i.accountId, i.date, i.description, i.who, i.amount, categoryId, `mail:${mailId.get(id)!.mail_id}`).lastInsertRowid), id)
       added++
