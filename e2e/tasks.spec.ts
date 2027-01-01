@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { lockedStatement } from './pdf.ts'
 import type { Page } from '@playwright/test'
 
 const open = async (page: Page, where: string) => { await page.goto(`/#/${where}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible() }
@@ -43,6 +44,21 @@ test('load a statement, then take it out again', async ({ page }) => {
   await row.getByRole('button', { name: 'Remove' }).click()
   await row.getByRole('button', { name: 'Yes, remove its 2 entries' }).click()
   await expect(row).toHaveCount(0)
+})
+
+test('a PDF statement opens with its password and is checked against its balance', async ({ page }) => {
+  await open(page, 'month')
+  await page.getByRole('button', { name: /Add statement|\+ Statement/ }).click()
+  await dialog(page).locator('input[type=file]').setInputFiles({ name: 'november.pdf', mimeType: 'application/pdf', buffer: lockedStatement('NEEM0101') })
+  const password = dialog(page).getByLabel(/^Password of/)
+  await password.fill('wrong')
+  await dialog(page).getByRole('button', { name: 'Open' }).click()
+  await expect(dialog(page)).toContainText('did not open the file')
+  await password.fill('NEEM0101')
+  await dialog(page).getByRole('button', { name: 'Open' }).click()
+  await expect(dialog(page)).toContainText('5 entries found')
+  await expect(dialog(page)).toContainText('agree with the running balance')
+  await expect(dialog(page)).toContainText('money in ₹90,450')
 })
 
 test('a file of card entries says which cards and categories are new', async ({ page }) => {

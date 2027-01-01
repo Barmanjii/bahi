@@ -36,6 +36,7 @@ npm run demo           # http://localhost:4321 with sample data
 - `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
 - `server/mail.ts` reads the text of one bank mail. A new wording needs a sample with made up names and numbers in `tests/mail.test.ts`. `server/inbox.ts` keeps what was found until the person adds it.
 - `server/gmail.ts` signs in to Google and fetches bank mails. Tests replace `fetch`, and must never reach Google.
+- `web/src/pdf.ts` gets the words out of a PDF in the page, so its password never reaches the server. `shared/pdf.ts` turns them into entries. A new layout needs a sample with made up data in `tests/pdf.test.ts`.
 - `server/patterns.ts` finds trends and what could be cut.
 - `server/views.ts` computes the month, year and recurring views. Calculations shared with the front end are in `shared/`.
 - `web/src/browser/` is the demo without a server. `node.ts` stands in for the Node modules that `server/` imports, so add there anything new you import from Node.

@@ -31,7 +31,7 @@ Open <http://localhost:4321>.
 | Area | Details |
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, what is still to pay this month and what is due next. Calendar or April to March years. |
-| Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV statement import with duplicate detection. Search, filters, and category rules per merchant. |
+| Transactions | Listed by day with an emoji for each and what the day cost. Manual entry and CSV and PDF statement import with duplicate detection. Search, filters, and category rules per merchant. |
 | Inbox | Finds payments and bills in your bank's mails, from Gmail or pasted, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. |
@@ -68,11 +68,13 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 - You need your own Google key for now. The dialog has the steps. Google shows a warning because the key's app is not verified by them.
 - The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
 
-Alerts are read by wording, so some banks or mail types may not be recognised yet. Statements that come as PDF attachments are listed but not read.
+Alerts are read by wording, so some banks or mail types may not be recognised yet. Statements that come as PDF attachments are listed. Save the PDF and load it with **Add statement**.
 
 ## Importing statements
 
-Bahi reads CSV files. Save Excel statements as CSV first. PDF is not supported.
+Bahi reads CSV and PDF files. Save Excel statements as CSV first.
+
+A PDF is opened in your browser, and its password is not kept. Bahi checks the entries against the running balance when the statement has one, and shows the totals to compare when it does not. Scanned statements cannot be read. Prefer CSV when your bank offers it, and do not load the same month as both, because the descriptions differ.
 
 1. Choose **Add statement** and pick the file.
 2. Check the detected columns and where the entries will go, and save.
@@ -138,7 +140,7 @@ npm run test:browser
 
 | Path | Contents |
 | --- | --- |
-| `server/` | HTTP API ([Hono](https://hono.dev)), SQLite storage, CSV import, sample data |
+| `server/` | HTTP API ([Hono](https://hono.dev)), SQLite storage, statement import, sample data |
 | `web/` | React front end |
 | `shared/` | Types, date and loan calculations, appearance options |
 | `tests/`, `e2e/` | Unit and API tests, Playwright tests |

@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
+import { asCsv, readPdf } from '../../shared/pdf.ts'
+import type { PdfStatement } from '../../shared/pdf.ts'
 import type { Account, Category, ImportPreview, Loan, LoanLine, Mapping, Transaction } from '../../shared/types.ts'
 import { api, day, go, rupees, toPaise } from './lib.ts'
+import { Locked, piecesOf } from './pdf.ts'
 import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
 const SIDES = { out: 'Money out', in: 'Money in' }
@@ -210,16 +213,17 @@ export function EditCategory({ category }: { category?: Category }) {
 }
 
 /** Where a CSV file is chosen or dropped. */
-function DropFile({ again, what, read, fail }: { again: boolean; what: string; read: (text: string, name: string) => Promise<void>; fail: (why: string) => void }) {
+function DropFile({ again, what, read, fail, pdf }: { again: boolean; what: string; read: (text: string, name: string) => Promise<void>; fail: (why: string) => void; pdf?: (file: File) => Promise<void> }) {
   const choose = async (file?: File) => {
     if (!file) return
-    if (!/\.(csv|txt|tsv)$/i.test(file.name)) return fail('Only CSV files can be read for now. Open the file in Excel and save it as CSV.')
+    if (pdf && /\.pdf$/i.test(file.name)) return pdf(file)
+    if (!/\.(csv|txt|tsv)$/i.test(file.name)) return fail(`Only ${pdf ? 'PDF and CSV' : 'CSV'} files can be read for now. Open the file in Excel and save it as CSV.`)
     await read(await file.text(), file.name)
   }
   return (
     <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]) }}>
-      <input type="file" accept=".csv,.tsv,.txt" onChange={(e) => void choose(e.target.files?.[0])} />
-      <strong>{again ? 'Choose a different file' : `Choose a CSV ${what}`}</strong>
+      <input type="file" accept={`.csv,.tsv,.txt${pdf ? ',.pdf' : ''}`} onChange={(e) => void choose(e.target.files?.[0])} />
+      <strong>{again ? 'Choose a different file' : `Choose a ${pdf ? 'PDF or CSV' : 'CSV'} ${what}`}</strong>
       <span>or drop it here. It is read on this computer and sent nowhere.</span>
     </label>
   )
@@ -256,6 +260,17 @@ export function ImportLoans() {
 
 type Preview = ImportPreview & { accounts: { name: string; is: string | null; kind: Account['kind'] }[]; newCategories: Pick<Category, 'name' | 'kind'>[] }
 
+/** How sure the reading of a PDF is, and the totals to compare with the paper. */
+function PdfCheck({ rows, wrong }: PdfStatement) {
+  const sum = (sign: 1 | -1) => rows.reduce((s, r) => s + Math.max(0, r.amount * sign), 0)
+  return (
+    <div className={wrong ? 'pdf-check unsure' : 'pdf-check'}>
+      <p>{wrong === 0 ? <><b>The entries agree with the running balance.</b></> : wrong ? <><b>{wrong === 1 ? '1 entry does' : `${wrong} entries do`} not agree with the running balance.</b> A line may be missing or read wrongly.</> : <><b>There is no running balance to check against.</b> Compare these totals with the statement before you add it.</>}</p>
+      <p>Money out <Money paise={sum(-1)} exact />, money in <Money paise={sum(1)} exact /></p>
+    </div>
+  )
+}
+
 /** Load a statement: choose, check what was read, then save. */
 export function ImportStatement() {
   const { setup, changed, say, close } = useLedger()
@@ -265,6 +280,24 @@ export function ImportStatement() {
   const [account, setAccount] = useState(String(setup.accounts[0]?.id ?? ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [locked, setLocked] = useState<{ bytes: Uint8Array; name: string } | null>(null)
+  const [pdf, setPdf] = useState<PdfStatement | null>(null)
+  const readPdfFile = async (bytes: Uint8Array, name: string, password = '') => {
+    setError(''); setPreview(null); setBusy(true)
+    try {
+      const pages = await piecesOf(bytes, password), found = readPdf(pages)
+      setLocked(null)
+      if (!pages.some((p) => p.length)) throw new Error('This PDF holds only pictures of pages, so there is no text to read. Download the statement from your bank as PDF or CSV.')
+      if (!found.rows.length) throw new Error('No entries could be read from this PDF. Download the statement as CSV or Excel, or add the entries by hand.')
+      const csv = asCsv(found.rows)
+      setText(csv); setFile(name); setPdf(found)
+      await look(csv)
+    } catch (e) {
+      setLocked(e instanceof Locked ? { bytes, name } : null)
+      if (!(e instanceof Locked) || e.wrong) setError((e as Error).message)
+    }
+    setBusy(false)
+  }
   const look = async (t: string, mapping?: Mapping) => {
     setError('')
     try { setPreview(await api<Preview>('import/preview', 'POST', { text: t, mapping })) } catch (e) { setError((e as Error).message) }
@@ -281,18 +314,24 @@ export function ImportStatement() {
   )
   return (
     <Dialog title="Add a statement">
-      <DropFile again={preview !== null} what="statement" fail={setError} read={async (t, name) => { setText(t); setFile(name); await look(t) }} />
+      <DropFile again={preview !== null} what="statement" fail={setError} read={async (t, name) => { setLocked(null); setPdf(null); setText(t); setFile(name); await look(t) }}
+        pdf={async (f) => readPdfFile(new Uint8Array(await f.arrayBuffer()), f.name)} />
+      {locked && <form className="unlock" onSubmit={(e) => { e.preventDefault(); void readPdfFile(locked.bytes, locked.name, String(new FormData(e.currentTarget).get('password'))) }}>
+        <Field label={`Password of ${locked.name}`} hint="The mail that came with it says what it is. It is used once on this computer and not kept."><input name="password" type="password" required autoFocus autoComplete="off" /></Field>
+        <button className="primary" disabled={busy}>Open</button>
+      </form>}
       {error && <Problem text={error} />}
       {preview && m && <>
         <p className="lead">{preview.total.toLocaleString('en-IN')} entries found{preview.skipped.length > 0 && `, ${preview.skipped.length}${preview.skipped.length === 50 ? ' or more' : ''} lines without a date or amount left out`}.</p>
+        {pdf && <PdfCheck {...pdf} />}
         <div className="fields">
           {m.account === null
             ? <Field label="Which account is this?" wide>{setup.accounts.length
               ? <select value={account} onChange={(e) => setAccount(e.target.value)}>{setup.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               : <small>Add the account first, under Cards and accounts.</small>}</Field>
             : <ul className="wide hint file-accounts">{preview.accounts.map((a) => <li key={a.name}><b>{a.name}</b>{a.is === null ? ` will be added as a new ${a.kind === 'card' ? 'card' : 'bank account'}` : a.is.toLowerCase() === a.name.toLowerCase() ? ' is in your book' : ` goes to ${a.is}`}</li>)}</ul>}
-          {column('date', 'Date')}{column('description', 'Description')}
-          {column('amount', 'Amount', true)}
+          {!pdf && <>{column('date', 'Date')}{column('description', 'Description')}
+          {column('amount', 'Amount', true)}</>}
           {m.amount === null && <>{column('debit', 'Money out', true)}{column('credit', 'Money in', true)}</>}
           <label className="check wide"><input type="checkbox" checked={m.flip} onChange={(e) => set({ flip: e.target.checked })} /> Purchases show as plus in this file, so swap the signs</label>
         </div>

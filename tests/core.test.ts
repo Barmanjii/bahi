@@ -8,7 +8,8 @@ import { emojiFor } from '../shared/emoji.ts'
 import { premiumsAhead } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
-import { guessKind, readAmount, readDate, readStatement } from '../server/importer.ts'
+import { guessKind, readStatement } from '../server/importer.ts'
+import { readAmount, readDate } from '../shared/read.ts'
 
 test('month ends stay inside the month', () => {
   assert.equal(addMonthsToDate('2026-01-31', 1), '2026-02-28')
