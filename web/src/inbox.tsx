@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
 import type { InboxItem, MailBox } from '../../shared/types.ts'
 import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
@@ -35,9 +35,9 @@ function ConnectGmail() {
   return (
     <Dialog title="Connect Gmail">
       <ul className="promises">
-        <li><Sticker emoji="🏦" /><p><b>Only mails from banks and card companies</b><small>Google's permission covers your whole mailbox, but Bahi asks for these alone.</small></p></li>
-        <li><Sticker emoji="👀" /><p><b>Reading only</b><small>It cannot send, change or delete a mail.</small></p></li>
-        <li><Sticker emoji="🏠" /><p><b>Everything stays on this computer</b><small>Your mails go from Google to this app and nowhere else.</small></p></li>
+        <li><Sticker icon="bank" /><p><b>Only mails from banks and card companies</b><small>Google's permission covers your whole mailbox, but Bahi asks for these alone.</small></p></li>
+        <li><Sticker icon="eye" /><p><b>Reading only</b><small>It cannot send, change or delete a mail.</small></p></li>
+        <li><Sticker icon="home" /><p><b>Everything stays on this computer</b><small>Your mails go from Google to this app and nowhere else.</small></p></li>
       </ul>
       {demo ? <p className="hint">This is the demo, so its inbox has made up mails. In your own copy of Bahi, this is where you sign in to Google.</p> : (
         <Form action="Go to Google" done="Opening Google" save={async (f) => {
@@ -117,7 +117,7 @@ function Mailbox({ cameBack }: { cameBack: string | null }) {
   useEffect(() => { if (cameBack) history.replaceState(null, '', '#/inbox') }, [cameBack])
   return (
     <section className="mailbox">
-      <Sticker emoji="📬" />
+      <Sticker icon="mail" />
       {mail.email ? <p><b>{mail.email}</b><small role="status">{progress ?? (mail.ended ? 'Google has ended the connection' : mail.readAt ? `Read ${new Date(mail.readAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Not read yet')}</small></p>
         : <p><b>Let your bank's mails fill this in</b><small>Connect Gmail and payments and bills arrive here by themselves.</small></p>}
       <div className="head-tools">
@@ -159,7 +159,7 @@ export function InboxPage({ route }: { route: Route }) {
     const who = bill ? 'Card bill' : i.who!
     return (
       <li key={i.id} className={going.has(i.id) ? 'going' : undefined}>
-        <Sticker emoji={bill ? '🧾' : emojiFor(who, category?.name ?? null, category?.kind ?? null, i.amount!)} />
+        <Sticker icon={bill ? 'receipt' : iconFor(who, category, i.amount!)} />
         <span className="who"><b>{who}</b><small>{bill ? `Due ${day(i.dueOn!, setup.today)}` : day(i.date!, setup.today)}, from {i.sender}</small></span>
         <span className={!bill && i.amount! > 0 ? 'amt plus' : 'amt'}><Money paise={i.amount!} exact sign={!bill} /></span>
         <span className="inbox-actions">{actions}</span>
@@ -200,7 +200,7 @@ export function InboxPage({ route }: { route: Route }) {
         <section className="sheet inbox">
           <h2><span>Could not read</span><button onClick={() => skip(unread)}>Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h2>
           <p className="hint">These are about money, but nothing could be taken from their text. Open the attached statement here, or add what matters by hand.</p>
-          <ul>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker emoji="✉️" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</ul>
+          <ul>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</ul>
         </section>
       )}
     </>

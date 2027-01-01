@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
 import type { Cut, PatternView } from '../../shared/types.ts'
 import { attempt } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
@@ -33,7 +33,7 @@ export function PatternsPage() {
     if (await attempt(() => api('patterns/pick', 'POST', { key: c.key, picked: on }), say)) changed()
     else setTicked((t) => ({ ...t, [c.key]: !on }))
   }
-  const sticker = (name: string, categoryId: number | null) => { const c = setup.categories.find((x) => x.id === categoryId); return <Sticker emoji={emojiFor(name, c?.name ?? null, c?.kind ?? null, -1)} /> }
+  const sticker = (name: string, categoryId: number | null) => { const c = setup.categories.find((x) => x.id === categoryId); return <Sticker icon={iconFor(name, c, -1)} /> }
   const top = Math.max(...data.week, 1), dear = data.week.indexOf(Math.max(...data.week))
   const span = `${monthName(data.months[0])} to ${monthName(data.months.at(-1)!)}`
   return (

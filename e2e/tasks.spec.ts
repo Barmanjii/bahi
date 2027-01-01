@@ -432,3 +432,15 @@ test('make a group with any name, add to it, and rename it', async ({ page }) =>
   await expect(group(other)).toContainText(second)
   await expect(group(name)).toHaveCount(0)
 })
+
+test('choose an icon for a category', async ({ page }) => {
+  const name = unique('Weekend')
+  await open(page, 'settings')
+  await page.getByRole('button', { name: 'Add category' }).click()
+  await dialog(page).getByLabel('Name').fill(name)
+  await dialog(page).getByRole('radio', { name: 'paw' }).check()
+  await dialog(page).getByRole('button', { name: 'Add category' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await page.getByRole('button', { name }).click()
+  await expect(dialog(page).getByRole('radio', { name: 'paw' })).toBeChecked()
+})

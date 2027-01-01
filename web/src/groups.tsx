@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
+import type { IconName } from '../../shared/icons.ts'
 import type { DueGroup, Setup } from '../../shared/types.ts'
 import { api } from './lib.ts'
 import { Dialog, Field, Form, str, useLedger } from './ui.tsx'
 
-const EMOJI: Record<DueGroup, string> = { card: '💳', loan: '🏦', sip: '📈', bill: '🏠', subscription: '🔔', policy: '🛡️' }
+const PICTURE: Record<DueGroup, IconName> = { card: 'card', loan: 'bank', sip: 'growth', bill: 'home', subscription: 'bell', policy: 'shield' }
 /** The built-in group with this name, or undefined for one that a person made. */
-export const builtIn = (setup: Setup, label: string) => (Object.keys(EMOJI) as DueGroup[]).find((k) => setup.groupNames[k] === label)
+export const builtIn = (setup: Setup, label: string) => (Object.keys(PICTURE) as DueGroup[]).find((k) => setup.groupNames[k] === label)
 /** The picture of a group: its own for a built-in one, and one that suits the name for the rest. */
-export function groupEmoji(setup: Setup, label: string) {
+export function groupIcon(setup: Setup, label: string) {
   const kind = builtIn(setup, label)
-  return kind ? EMOJI[kind] : emojiFor(label, null, null, -1)
+  return kind ? PICTURE[kind] : iconFor(label, null, -1)
 }
 
 /** Picks one of the groups, or takes the name of a new one. */

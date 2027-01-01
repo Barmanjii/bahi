@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { guessCategory } from '../shared/emoji.ts'
+import { guessCategory } from '../shared/icons.ts'
 import { cardYear } from '../shared/cards.ts'
 import { addMonthsToDate, isDate } from '../shared/dates.ts'
 import { closeEarly, emiFor, leftOn, loanStatus, payExtra, schedule } from '../shared/loan.ts'
-import { emojiFor } from '../shared/emoji.ts'
+import { iconFor } from '../shared/icons.ts'
 import { premiumsAhead } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { findPattern } from '../shared/recurring.ts'
@@ -106,15 +106,16 @@ test('a card year runs from fee to fee', () => {
 })
 
 test('an entry gets a picture from who was paid, then its category, then how it counts', () => {
-  assert.equal(emojiFor('Netflix', 'Subscriptions', 'spend', -100), '🍿')
-  assert.equal(emojiFor('Sharma Kirana', null, null, -100), '🛒')
-  assert.equal(emojiFor('Corner Place', 'Eating out', 'spend', -100), '🍽️')
-  assert.equal(emojiFor('Corner Place', 'Rent', 'spend', -100), '🏠')
-  assert.equal(emojiFor('Someone', null, null, 100), '💰')
-  assert.equal(emojiFor('Someone', null, null, -100), '💸')
+  assert.equal(iconFor('Netflix', { name: 'Subscriptions', kind: 'spend' }, -100), 'film')
+  assert.equal(iconFor('Sharma Kirana', null, -100), 'basket')
+  assert.equal(iconFor('Corner Place', { name: 'Eating out', kind: 'spend' }, -100), 'plate')
+  assert.equal(iconFor('Netflix', { name: 'Fun', kind: 'spend', icon: 'gift' }, -100), 'gift', 'the one a person chose wins')
+  assert.equal(iconFor('Corner Place', { name: 'Rent', kind: 'spend' }, -100), 'home')
+  assert.equal(iconFor('Someone', null, 100), 'coins')
+  assert.equal(iconFor('Someone', null, -100), 'rupee')
   // Short words inside longer ones do not count.
-  assert.equal(emojiFor('Current Traders', null, null, -100), '💸')
-  assert.equal(emojiFor('Steamed Catering', null, null, -100), '💸')
+  assert.equal(iconFor('Current Traders', null, -100), 'rupee')
+  assert.equal(iconFor('Steamed Catering', null, -100), 'rupee')
 })
 
 test('closing a loan early adds the days of interest and the charge, and waits when it must', () => {

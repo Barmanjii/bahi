@@ -1,3 +1,4 @@
+import type { IconName } from './icons.ts'
 import type { Group } from './repeating.ts'
 /** Shapes passed between the server and the web app. Money is always paise. */
 
@@ -20,6 +21,8 @@ export interface Category {
   id: number; name: string; kind: CategoryKind; monthlyLimit: number | null; count: number
   /** Income that comes in the last week of a month and is meant for the next one. */
   early: boolean
+  /** The picture a person chose. Without one it is picked from names. */
+  icon: IconName | null
 }
 export interface Transaction {
   id: number; accountId: number; date: string; description: string; merchant: string

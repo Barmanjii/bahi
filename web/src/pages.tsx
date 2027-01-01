@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { addMonths } from '../../shared/dates.ts'
+import { iconFor } from '../../shared/icons.ts'
 import { loanStatus } from '../../shared/loan.ts'
 import type { Account, Line, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
@@ -8,6 +9,7 @@ import { PaceChart, YearChart } from './charts.tsx'
 import { DueList } from './dues.tsx'
 import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
+import { Icon } from './icons.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, MonthThread } from './thread.tsx'
@@ -34,11 +36,12 @@ function Stepper({ label, back, next }: { label: string; back: (() => void) | nu
 
 /** One line of the ledger page. Rows with a limit carry a bar against it. */
 function LedgerLine({ line, month }: { line: Line; month: string }) {
+  const { setup } = useLedger()
   const over = line.limit !== null && line.total > line.limit
   return (
     <li>
       <button className="line" onClick={() => go('transactions', { month, category: line.categoryId ?? 'none' })}>
-        <span className="line-name">{line.name}</span>
+        <span className="line-name"><Icon name={iconFor(line.name, setup.categories.find((c) => c.id === line.categoryId), -1)} /> {line.name}</span>
         <Money paise={line.total} />
         {line.limit !== null && <>
           <span className={over ? 'bar over' : 'bar'}><i style={{ width: `${Math.min(100, Math.max(0, (line.total / line.limit) * 100))}%` }} /></span>

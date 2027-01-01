@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
 import { aMonth, notPlanned } from '../../shared/repeating.ts'
 import { MONTHS } from '../../shared/policies.ts'
 import type { AppRow, DueGroup, Planned } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
-import { builtIn, groupEmoji, GroupPicker, RenameGroup } from './groups.tsx'
+import { builtIn, groupIcon, GroupPicker, RenameGroup } from './groups.tsx'
+import { Icon } from './icons.tsx'
 import { api, day, go, rupees, useData } from './lib.ts'
 import { EditPlanned } from './planned.tsx'
 import { EVERY } from './policies.tsx'
@@ -25,7 +26,7 @@ function useSticker() {
   const { setup } = useLedger()
   return (r: AppRow) => {
     const c = setup.categories.find((x) => x.id === r.categoryId)
-    return <Sticker emoji={emojiFor(r.merchant, c?.name ?? null, c?.kind ?? null, -1)} />
+    return <Sticker icon={iconFor(r.merchant, c, -1)} />
   }
 }
 
@@ -74,11 +75,11 @@ export function RepeatingPage() {
       <div className="app-map">
         {groups.map(({ label, rows, plans: own, month }) => (
           <section key={label} className="app-group">
-            <h2><span>{groupEmoji(setup, label)} {label}</span><small>{rupees(Math.round(month * 12))} a year</small></h2>
+            <h2><span><Icon name={groupIcon(setup, label)} /> {label}</span><small>{rupees(Math.round(month * 12))} a year</small></h2>
             {ABOUT[builtIn(setup, label)!] && <p className="hint">{ABOUT[builtIn(setup, label)!]}</p>}
             <ul>{own.map((p) => (
               <li key={`planned${p.id}`}><button className="app" onClick={() => open(<EditPlanned plan={p} />)}>
-                <Sticker emoji={emojiFor(p.name, label, p.group === 'sip' ? 'invest' : null, -1)} />
+                <Sticker icon={iconFor(p.name, { name: label, kind: p.group === 'sip' ? 'invest' : null }, -1)} />
                 <span className="app-name">{p.name}<small>Next on {[day(p.dueOn!, setup.today), setup.accounts.find((a) => a.id === p.accountId)?.name].filter(Boolean).join(', ')}</small></span>
                 <span className="app-cost"><Money paise={p.amount} /><small>{EVERY[p.every].toLowerCase()}</small></span>
               </button></li>

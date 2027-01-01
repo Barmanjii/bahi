@@ -5,6 +5,7 @@ import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
 import { MONTHS } from '../shared/policies.ts'
 import { guessGroup, GROUPS, notPlanned, TITLES } from '../shared/repeating.ts'
+import type { IconName } from '../shared/icons.ts'
 import type { Group } from '../shared/repeating.ts'
 import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, DueGroup, ImportedFile, Line, Loan, MonthView, Planned, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 import { mailBox } from './gmail.ts'
@@ -46,7 +47,7 @@ export function accounts(db: DatabaseSync): Account[] {
 export function categories(db: DatabaseSync): Category[] {
   return (db.prepare(`SELECT c.*, count(t.id) AS n FROM categories c LEFT JOIN transactions t ON t.category_id = c.id
     GROUP BY c.id ORDER BY c.name`).all() as Row[])
-    .map((c) => ({ id: Number(c.id), name: String(c.name), kind: c.kind as CategoryKind, monthlyLimit: num(c.monthly_limit), early: c.early === 1, count: Number(c.n) }))
+    .map((c) => ({ id: Number(c.id), name: String(c.name), kind: c.kind as CategoryKind, monthlyLimit: num(c.monthly_limit), early: c.early === 1, icon: text(c.icon) as IconName | null, count: Number(c.n) }))
 }
 
 export function bills(db: DatabaseSync): Bill[] {

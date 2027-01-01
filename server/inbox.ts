@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { guessCategory } from '../shared/emoji.ts'
+import { guessCategory } from '../shared/icons.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { InboxItem } from '../shared/types.ts'
 import { atomically } from './db.ts'
