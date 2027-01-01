@@ -133,4 +133,9 @@ export interface ImportPreview {
   /** True when the file has a column of cards, not accounts. */
   cards: boolean
 }
+/** One line of a file of loans. `have` is true when that loan is in the book already, and `problem` says why a line cannot be used. */
+export interface LoanLine {
+  line: number; name: string; account: string | null; paidFrom: string | null
+  principal: number | null; emi: number | null; firstDue: string | null; have: boolean; problem: string | null
+}
 export interface Mapping { date: number; description: number; amount: number | null; debit: number | null; credit: number | null; account: number | null; category: number | null; flip: boolean }

@@ -59,6 +59,22 @@ test('a file of card entries says which cards and categories are new', async ({ 
   await expect(page.getByText(card).first()).toBeVisible()
 })
 
+test('load loans from a file', async ({ page }) => {
+  const loan = unique('Kite loan')
+  await open(page, 'loans')
+  await page.getByRole('button', { name: 'Load a file' }).click()
+  await dialog(page).locator('input[type=file]').setInputFiles({ name: 'loans.csv', mimeType: 'text/csv', buffer: Buffer.from(`Name,Principal,Rate,EMI,Months,First EMI,Account,Why\n${loan},60000,12,,12,05/11/2026,Nowhere,Kites\nBad one,60000,12,,,05/11/2026,,`) })
+  await expect(dialog(page)).toContainText('Nowhere is not in your book')
+  await expect(dialog(page)).toContainText('Line 3 is left out')
+  await dialog(page).getByRole('button', { name: 'Add 1 loan' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  const card = page.locator('.loan', { hasText: loan })
+  await expect(card).toContainText('Kites')
+  await card.getByRole('button', { name: 'Delete' }).click()
+  await card.getByRole('button', { name: 'Yes, delete this loan' }).click()
+  await expect(card).toHaveCount(0)
+})
+
 test('a loan works out its EMI and can be edited and deleted', async ({ page }) => {
   const name = unique('Scooter loan')
   await open(page, 'loans')

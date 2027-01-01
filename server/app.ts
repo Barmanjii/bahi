@@ -6,13 +6,13 @@ import { addMonthsToDate, isDate, today } from '../shared/dates.ts'
 import { emiFor } from '../shared/loan.ts'
 import { MONTHS } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
-import type { Mapping, PolicyEvery } from '../shared/types.ts'
+import type { LoanLine, Mapping, PolicyEvery } from '../shared/types.ts'
 import { GROUPS } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { disconnect, readGmail, startConnect } from './gmail.ts'
-import { aboutFile, readStatement, saveRows } from './importer.ts'
+import { aboutFile, accountFinder, readLoans, readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
 import { patterns, pickCut } from './patterns.ts'
 import * as views from './views.ts'
@@ -227,9 +227,28 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
       maybe(b, 'why', () => read.text(b, 'why', 'What it was for', 200)), maybe(b, 'rateType', () => read.oneOf(b, 'rateType', ['fixed', 'floating'], 'The kind of interest')), closeFee,
       maybe(b, 'closeAfter', () => read.positive(b, 'closeAfter', 'The number of EMIs')), maybe(b, 'terms', () => read.text(b, 'terms', 'What was agreed', 1000))] as const
   }
-  app.post('/api/loans', async (c) => {
-    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...loanFields(await readBody(c)))
-    return c.json({ ok: true })
+  const addLoan = (fields: ReturnType<typeof loanFields>) =>
+    db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...fields)
+  app.post('/api/loans', async (c) => { addLoan(loanFields(await readBody(c))); return c.json({ ok: true }) })
+  // Without `save` this only says what is in the file.
+  app.post('/api/import/loans', async (c) => {
+    const b = await readBody(c)
+    const lines = readLoans(typeof b.text === 'string' ? b.text : ''), find = accountFinder(db, false)
+    if (!lines.length) throw bad('No loans were found. The first line needs headings such as Name, Principal, Rate, EMI and First EMI.')
+    const same = db.prepare('SELECT 1 FROM loans WHERE lower(name) = lower(?) AND principal = ? AND first_due = ?')
+    return c.json(atomically(db, () => lines.map(({ line, loan, account }): LoanLine => {
+      const from = account === null ? null : find(account)
+      const about = { line, name: String(loan.name ?? ''), account, paidFrom: from?.name ?? null }
+      try {
+        const fields = loanFields({ ...loan, accountId: from?.id }), [name, , principal, , emi, firstDue] = fields
+        const have = same.get(name, principal, firstDue) !== undefined
+        if (b.save === true && !have) addLoan(fields)
+        return { ...about, principal, emi, firstDue, have, problem: null }
+      } catch (error) {
+        if (!(error instanceof HTTPException)) throw error
+        return { ...about, principal: null, emi: null, firstDue: null, have: false, problem: error.message }
+      }
+    })))
   })
   app.put('/api/loans/:id', async (c) => {
     run('UPDATE loans SET name = ?, direction = ?, principal = ?, rate = ?, emi = ?, first_due = ?, account_id = ?, why = ?, rate_type = ?, close_fee = ?, close_after = ?, terms = ? WHERE id = ?', ...loanFields(await readBody(c)), idOf(c))

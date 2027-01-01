@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { emojiFor } from '../../shared/emoji.ts'
-import type { Account, Category, ImportPreview, Loan, Mapping, Transaction } from '../../shared/types.ts'
+import type { Account, Category, ImportPreview, Loan, LoanLine, Mapping, Transaction } from '../../shared/types.ts'
 import { api, day, go, rupees, toPaise } from './lib.ts'
 import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
@@ -207,6 +207,51 @@ export function EditCategory({ category }: { category?: Category }) {
   )
 }
 
+/** Where a CSV file is chosen or dropped. */
+function DropFile({ again, what, read, fail }: { again: boolean; what: string; read: (text: string, name: string) => Promise<void>; fail: (why: string) => void }) {
+  const choose = async (file?: File) => {
+    if (!file) return
+    if (!/\.(csv|txt|tsv)$/i.test(file.name)) return fail('Only CSV files can be read for now. Open the file in Excel and save it as CSV.')
+    await read(await file.text(), file.name)
+  }
+  return (
+    <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]) }}>
+      <input type="file" accept=".csv,.tsv,.txt" onChange={(e) => void choose(e.target.files?.[0])} />
+      <strong>{again ? 'Choose a different file' : `Choose a CSV ${what}`}</strong>
+      <span>or drop it here. It is read on this computer and sent nowhere.</span>
+    </label>
+  )
+}
+
+/** Adds many loans at once from a file, after showing what was read on each line. */
+export function ImportLoans() {
+  const { setup, close } = useLedger()
+  const act = useAct()
+  const [text, setText] = useState('')
+  const [lines, setLines] = useState<LoanLine[]>([])
+  const [error, setError] = useState('')
+  const fresh = lines.filter((l) => !l.problem && !l.have), count = fresh.length === 1 ? '1 loan' : `${fresh.length} loans`
+  return (
+    <Dialog title="Load loans from a file">
+      <DropFile again={lines.length > 0} what="file of loans" fail={setError} read={async (t) => {
+        setError(''); setText(t); setLines([])
+        await attempt(async () => setLines(await api<LoanLine[]>('import/loans', 'POST', { text: t })), setError)
+      }} />
+      {error && <Problem text={error} />}
+      {lines.length === 0 ? <p className="hint loan-headings">One loan on each line, under the headings Name, Principal, Rate, EMI, Months, First EMI, Account and Why. Principal is the amount borrowed at the start. Give the EMI or the months, or both.</p> : <>
+        <ul className="loan-lines">{lines.map((l) => (
+          <li key={l.line}>
+            <p><b>{l.name || `Line ${l.line}`}</b>{l.principal !== null && <Money paise={l.principal} />}</p>
+            {l.problem ? <Problem text={`Line ${l.line} is left out. ${l.problem}`} /> : <small>{l.have ? 'Already in your book' : [l.emi && `EMI ${rupees(l.emi)}`, `first on ${day(l.firstDue!, setup.today)}`, l.paidFrom && `paid from ${l.paidFrom}`].filter(Boolean).join(', ')}</small>}
+            {!l.problem && !l.have && l.account && !l.paidFrom && <small>{l.account} is not in your book, so no account is set. Load your statements first, or choose it later.</small>}
+          </li>
+        ))}</ul>
+        <footer><button className="primary" disabled={!fresh.length} onClick={async () => { if (await act(() => api('import/loans', 'POST', { text, save: true }), `${count} added`)) close() }}>{fresh.length ? `Add ${count}` : 'Nothing new to add'}</button></footer>
+      </>}
+    </Dialog>
+  )
+}
+
 type Preview = ImportPreview & { accounts: { name: string; is: string | null; kind: Account['kind'] }[]; newCategories: Pick<Category, 'name' | 'kind'>[] }
 
 /** Load a statement: choose, check what was read, then save. */
@@ -222,14 +267,6 @@ export function ImportStatement() {
     setError('')
     try { setPreview(await api<Preview>('import/preview', 'POST', { text: t, mapping })) } catch (e) { setError((e as Error).message) }
   }
-  const choose = async (chosen?: File) => {
-    if (!chosen) return
-    if (!/\.(csv|txt|tsv)$/i.test(chosen.name)) return setError('Only CSV files can be read for now. Open the file in Excel and save it as CSV.')
-    const t = await chosen.text()
-    setText(t)
-    setFile(chosen.name)
-    await look(t)
-  }
   const m = preview?.mapping
   const set = (change: Partial<Mapping>) => m && look(text, { ...m, ...change })
   const column = (key: 'date' | 'description' | 'amount' | 'debit' | 'credit', label: string, optional = false) => m && (
@@ -242,11 +279,7 @@ export function ImportStatement() {
   )
   return (
     <Dialog title="Add a statement">
-      <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]) }}>
-        <input type="file" accept=".csv,.tsv,.txt" onChange={(e) => void choose(e.target.files?.[0])} />
-        <strong>{preview ? 'Choose a different file' : 'Choose a CSV statement'}</strong>
-        <span>or drop it here. It is read on this computer and sent nowhere.</span>
-      </label>
+      <DropFile again={preview !== null} what="statement" fail={setError} read={async (t, name) => { setText(t); setFile(name); await look(t) }} />
       {error && <Problem text={error} />}
       {preview && m && <>
         <p className="lead">{preview.total.toLocaleString('en-IN')} entries found{preview.skipped.length > 0 && `, ${preview.skipped.length}${preview.skipped.length === 50 ? ' or more' : ''} lines without a date or amount left out`}.</p>
