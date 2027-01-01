@@ -62,8 +62,8 @@ CREATE TABLE IF NOT EXISTS inbox (
 /** Every table that a backup holds, with the ones that point at others first. */
 export const TABLES = ['inbox', 'repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
-/** Every template needs these, or card bills and transfers would be counted as spending. */
-const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved' }
+/** Every template needs these, or card bills, transfers and what is paid off in instalments would be counted as spending. */
+const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved', 'Bought on EMI': 'moved' }
 const kinds = (kind: CategoryKind, ...names: string[]) => Object.fromEntries(names.map((n) => [n, kind]))
 
 const STARTERS: Record<Template, Record<string, CategoryKind>> = {

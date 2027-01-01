@@ -149,6 +149,8 @@ export function readLoans(text: string): { line: number; loan: Record<string, un
 
 /** Best guess at how a category from another tool should count. */
 export function guessKind(name: string): CategoryKind {
+  // The instalments are what is paid, so the purchase itself is not counted on top of them.
+  if (/(?:bought|purchase|convert|shopping).*\bemis?\b|\bemi (?:purchase|conversion|booking)/i.test(name)) return 'moved'
   // Before salary, so a loan or an advance against it is not taken for income.
   if (/\bloans?\b|\bemis?\b/i.test(name)) return 'loan'
   if (/salary|income|interest earned/i.test(name)) return 'income'

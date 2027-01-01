@@ -93,7 +93,7 @@ test('statement with heading lines, debit and credit columns', () => {
 })
 
 test('a category from another tool counts the way its name says', () => {
-  for (const [name, kind] of [['Loans and salary advance', 'loan'], ['Salary', 'income'], ['Credit card payment', 'moved'], ['Home loan EMI', 'loan'], ['Mutual funds', 'invest'], ['Gifts', 'spend']]) assert.equal(guessKind(name), kind, name)
+  for (const [name, kind] of [['Loans and salary advance', 'loan'], ['Salary', 'income'], ['Credit card payment', 'moved'], ['Home loan EMI', 'loan'], ['Mutual funds', 'invest'], ['Bought on EMI', 'moved'], ['EMI purchases', 'moved'], ['Gifts', 'spend']]) assert.equal(guessKind(name), kind, name)
 })
 
 test('a card year runs from fee to fee', () => {

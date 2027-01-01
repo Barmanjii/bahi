@@ -162,6 +162,16 @@ test('a salary paid in the last week can count in the next month', async () => {
   assert.equal((await call('GET', `/api/transactions?month=2026-02&category=${salary.id}`)).json.in, 100000)
 })
 
+test('a purchase on EMI counts through its instalments only', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/accounts', { name: 'Gold card', kind: 'card' })
+  await call('POST', '/api/bills', { accountId: 1, statementDate: '2026-10-10', dueDate: '2026-10-28', total: 100000 })
+  await call('POST', '/api/import', { text: 'Date,Card,Description,Amount,Category\n2026-10-12,Gold card,Phone,-30000,Bought on EMI\n2026-10-13,Gold card,Turned into EMI,30000,Bought on EMI\n2026-11-05,Gold card,Phone 1 of 6,-5000,Loan repayments' })
+  const [oct, nov] = [(await call('GET', '/api/month/2026-10')).json, (await call('GET', '/api/month/2026-11')).json]
+  assert.deepEqual([oct.totals.spend, oct.totals.loan, nov.totals.spend, nov.totals.loan], [0, 0, 0, 500000])
+  assert.equal((await call('GET', '/api/setup')).json.bills[0].paid, 0, 'the credit is not a payment of the bill')
+})
+
 test('a card bill lists what was bought between it and the bill before it', async () => {
   const { call } = fresh()
   await call('POST', '/api/accounts', { name: 'Test Card', kind: 'card' })
