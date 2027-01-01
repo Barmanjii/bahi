@@ -186,12 +186,14 @@ export function EditCategory({ category }: { category?: Category }) {
   const { setup, close } = useLedger()
   const act = useAct()
   const [into, setInto] = useState('')
+  const [kind, setKind] = useState(category?.kind ?? 'spend')
   return (
     <Dialog title={category?.name ?? 'Add a category'}>
-      <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind: str(f, 'kind'), monthlyLimit: money(f, 'limit', 'The limit') })}>
+      <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind, monthlyLimit: money(f, 'limit', 'The limit'), early: f.get('early') === 'on' })}>
         <Field label="Name" wide><input name="name" defaultValue={category?.name} required maxLength={60} autoComplete="off" /></Field>
-        <Field label="Counts as"><select name="kind" defaultValue={category?.kind ?? 'spend'}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Counts as"><select value={kind} onChange={(e) => setKind(e.target.value as Category['kind'])}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Monthly limit" hint="Blank for none"><AmountInput name="limit" value={category?.monthlyLimit} /></Field>
+        {kind === 'income' && <label className="check wide"><input type="checkbox" name="early" defaultChecked={category?.early} /> If it comes in the last 7 days of a month, count it in the next month</label>}
       </Form>
       {category && (
         <div className="merge">

@@ -15,6 +15,10 @@ const text = (v: unknown) => (v === null || v === undefined ? null : String(v))
 /** How an entry counts. One that is not sorted yet counts by its direction. */
 export const COUNTS_AS = "coalesce(c.kind, CASE WHEN t.amount > 0 THEN 'income' ELSE 'spend' END)"
 
+/** The day an entry counts on. Income marked as early counts from the first of the next month when it comes in the last seven days of one. */
+const COUNTED_ON = `CASE WHEN c.early = 1 AND c.kind = 'income' AND date(t.date, '+7 days') >= date(t.date, 'start of month', '+1 month')
+  THEN date(t.date, 'start of month', '+1 month') ELSE t.date END`
+
 /** Days of a month to show, stopping at today in a month that is not over. */
 const daysSoFar = (m: string) => (m === today().slice(0, 7) ? Number(today().slice(8)) : daysIn(m))
 
@@ -41,7 +45,7 @@ export function accounts(db: DatabaseSync): Account[] {
 export function categories(db: DatabaseSync): Category[] {
   return (db.prepare(`SELECT c.*, count(t.id) AS n FROM categories c LEFT JOIN transactions t ON t.category_id = c.id
     GROUP BY c.id ORDER BY c.name`).all() as Row[])
-    .map((c) => ({ id: Number(c.id), name: String(c.name), kind: c.kind as CategoryKind, monthlyLimit: num(c.monthly_limit), count: Number(c.n) }))
+    .map((c) => ({ id: Number(c.id), name: String(c.name), kind: c.kind as CategoryKind, monthlyLimit: num(c.monthly_limit), early: c.early === 1, count: Number(c.n) }))
 }
 
 export function bills(db: DatabaseSync): Bill[] {
@@ -122,7 +126,7 @@ function lines(db: DatabaseSync, from: string, to: string) {
       c.monthly_limit AS cap, sum(t.amount) AS total, count(*) AS n,
       sum(max(t.amount, 0)) AS came, sum(min(t.amount, 0)) AS went
     FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.date BETWEEN ? AND ? GROUP BY t.category_id, kind`).all(from, to) as Row[])
+    WHERE ${COUNTED_ON} BETWEEN ? AND ? GROUP BY t.category_id, kind`).all(from, to) as Row[])
     .map((r) => ({ id: num(r.id), name: String(r.name), kind: r.kind as CategoryKind, limit: num(r.cap), total: Number(r.total), n: Number(r.n), in: Number(r.came), out: -Number(r.went) }))
 }
 
@@ -297,7 +301,9 @@ export function transactions(db: DatabaseSync, f: Filter) {
   const where: string[] = ['1 = 1']
   const values: (string | number)[] = []
   const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v) }
-  if (f.month) add('date LIKE ?', `${f.month}%`)
+  // One category in one month is what a line of the month page opens, so both count the same way.
+  if (f.month && typeof f.category === 'number') add(`id IN (SELECT t.id FROM transactions t JOIN categories c ON c.id = t.category_id WHERE ${COUNTED_ON} LIKE ?)`, `${f.month}%`)
+  else if (f.month) add('date LIKE ?', `${f.month}%`)
   if (f.account) add('account_id = ?', f.account)
   if (f.category === 'none') add('category_id IS NULL')
   else if (f.category) add('category_id = ?', f.category)

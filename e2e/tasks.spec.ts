@@ -174,6 +174,20 @@ test('settings show how much of a monthly limit is used', async ({ page }) => {
   await expect(limit).toHaveCount(0)
 })
 
+test('a salary category can count its last week in the next month', async ({ page }) => {
+  await open(page, 'settings')
+  const box = dialog(page).getByLabel(/last 7 days of a month/)
+  for (const on of [true, false]) {
+    await page.getByRole('button', { name: 'Salary', exact: true }).click()
+    await expect(box).toBeChecked({ checked: !on })
+    await box.setChecked(on)
+    await dialog(page).getByRole('button', { name: 'Save category' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Health', exact: true }).click()
+  await expect(box).toHaveCount(0)
+})
+
 test('export, delete everything, then restore', async ({ page }) => {
   await open(page, 'settings')
   const download = page.waitForEvent('download')

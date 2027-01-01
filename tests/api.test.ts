@@ -149,6 +149,19 @@ test('loans load from a file once, and a line that cannot be used says why', asy
   assert.equal((await call('POST', '/api/import/loans', { text: 'Date,Description,Amount\n2026-12-01,Tea,-20' })).status, 400)
 })
 
+test('a salary paid in the last week can count in the next month', async () => {
+  const { call } = fresh()
+  await call('POST', '/api/import', { text: 'Date,Account,Description,Amount,Category\n2026-01-24,Bank,Early pay,100,Salary\n2026-01-25,Bank,Pay,1000,Salary\n2026-01-31,Bank,Tea,-20,Eating out\n2026-02-28,Bank,Pay,2000,Salary\n2025-12-31,Bank,Pay,4000,Salary' })
+  const income = async (m: string) => (await call('GET', `/api/month/${m}`)).json.totals.in / 100
+  assert.deepEqual([await income('2026-01'), await income('2026-02'), await income('2026-03')], [1100, 2000, 0])
+  const salary = (await call('GET', '/api/setup')).json.categories.find((c: any) => c.name === 'Salary')
+  assert.equal((await call('PUT', `/api/categories/${salary.id}`, { ...salary, early: true })).status, 200)
+  assert.deepEqual([await income('2026-01'), await income('2026-02'), await income('2026-03')], [4100, 1000, 2000])
+  assert.equal((await call('GET', '/api/month/2026-01')).json.totals.spend, 2000)
+  assert.deepEqual((await call('GET', '/api/year/2026')).json.months.slice(0, 3).map((m: any) => m.in / 100), [4100, 1000, 2000])
+  assert.equal((await call('GET', `/api/transactions?month=2026-02&category=${salary.id}`)).json.in, 100000)
+})
+
 test('a card bill lists what was bought between it and the bill before it', async () => {
   const { call } = fresh()
   await call('POST', '/api/accounts', { name: 'Test Card', kind: 'card' })
@@ -354,11 +367,11 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 7)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 8)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })
