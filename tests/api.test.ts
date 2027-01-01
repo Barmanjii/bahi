@@ -321,10 +321,34 @@ test('repeating charges are sorted into groups, and a choice made by hand stays 
   fillDemo(a.db)
   const group = async (call: typeof a.call, merchant: string) => (await call('GET', '/api/apps')).json.find((r: any) => r.merchant === merchant)?.group
   assert.deepEqual([await group(a.call, 'Netflix'), await group(a.call, 'Airtel'), await group(a.call, 'Index Fund SIP')], ['subscription', 'bill', 'sip'])
-  assert.equal((await a.call('PUT', '/api/repeating', { merchant: 'Airtel', group: 'nonsense' })).status, 400)
+  assert.equal((await a.call('PUT', '/api/repeating', { merchant: 'Airtel', group: 'x'.repeat(41) })).status, 400)
   await a.call('PUT', '/api/repeating', { merchant: 'Airtel', group: 'subscription' })
   assert.equal((await b.call('POST', '/api/restore', (await a.call('GET', '/api/export')).json)).status, 200)
   assert.equal(await group(b.call, 'Airtel'), 'subscription')
+})
+
+test('a group can have any name, is picked from the name when none is given, and keeps its entries when renamed', async () => {
+  const a = fresh(), b = fresh()
+  const pay = (name: string, group?: string) => a.call('POST', '/api/planned', { name, group, amount: 100000, every: 'month', dueOn: addDays(today(), 1) })
+  const rows = async (call: typeof a.call) => (await call('GET', '/api/setup')).json.planned.map((p: any) => [p.name, p.group, p.label])
+  await pay('Lotus Fund')
+  await pay('Netflix')
+  await pay('School fees', 'Kids')
+  await pay('Kite SIP', 'kids')
+  assert.deepEqual(await rows(a.call), [['Lotus Fund', 'sip', 'SIPs'], ['Netflix', 'subscription', 'Subscriptions'], ['School fees', 'bill', 'Kids'], ['Kite SIP', 'sip', 'Kids']])
+
+  assert.equal((await a.call('PUT', '/api/groups', { from: 'Kids', to: 'sips' })).status, 400)
+  assert.equal((await a.call('PUT', '/api/groups', { from: 'Nobody', to: 'Someone' })).status, 400)
+  await a.call('PUT', '/api/groups', { from: 'Kids', to: 'Children' })
+  await a.call('PUT', '/api/groups', { from: 'SIPs', to: 'Future' })
+  // A payment stays money put away when it goes to a group of its own.
+  await a.call('PUT', '/api/planned/1', { name: 'Lotus', group: 'Mine', amount: 100000, every: 'month', dueOn: addDays(today(), 1) })
+  await pay('Peepal Fund')
+  const now = [['Lotus', 'sip', 'Mine'], ['Netflix', 'subscription', 'Subscriptions'], ['School fees', 'bill', 'Children'], ['Kite SIP', 'sip', 'Children'], ['Peepal Fund', 'sip', 'Future']]
+  assert.deepEqual(await rows(a.call), now)
+  assert.equal((await b.call('POST', '/api/restore', (await a.call('GET', '/api/export')).json)).status, 200)
+  assert.deepEqual(await rows(b.call), now)
+  assert.deepEqual((await b.call('GET', '/api/setup')).json.groups, ['Subscriptions', 'Rent and bills', 'Future', 'Children', 'Mine'])
 })
 
 test('demo data fills every screen', async () => {
@@ -377,11 +401,11 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; DROP TABLE planned; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; DROP TABLE planned; DROP TABLE group_names; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 10)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 11)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })

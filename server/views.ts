@@ -4,9 +4,9 @@ import { addDays, addMonths, addMonthsToDate, daysBetween, daysIn, today } from 
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
 import { MONTHS } from '../shared/policies.ts'
-import { guessGroup, notPlanned } from '../shared/repeating.ts'
+import { guessGroup, GROUPS, notPlanned, TITLES } from '../shared/repeating.ts'
 import type { Group } from '../shared/repeating.ts'
-import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Planned, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
+import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, DueGroup, ImportedFile, Line, Loan, MonthView, Planned, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 import { mailBox } from './gmail.ts'
 
 type Row = Record<string, unknown>
@@ -105,11 +105,21 @@ export function policies(db: DatabaseSync): Policy[] {
   }))
 }
 
+/** What the built-in groups are called in this book. */
+export function groupNames(db: DatabaseSync): Record<DueGroup, string> {
+  return { ...TITLES, ...Object.fromEntries(db.prepare('SELECT kind, name FROM group_names').all().map((r) => [r.kind, r.name])) }
+}
+/** Every group that a payment can be put in. */
+export function groups(db: DatabaseSync): string[] {
+  const names = groupNames(db), own = db.prepare('SELECT label FROM planned WHERE label IS NOT NULL UNION SELECT label FROM repeating WHERE label IS NOT NULL ORDER BY label').all()
+  return [...new Set([...(Object.keys(GROUPS) as Group[]).map((k) => names[k]), ...own.map((r) => String(r.label))])]
+}
+
 /** Payments a person planned, each with the next one still to pay. One that shows up in the entries at the same price, from two days before to five days after, is taken as paid. */
 export function planned(db: DatabaseSync): Planned[] {
   const match = db.prepare(`SELECT id FROM transactions WHERE amount = ? AND date BETWEEN date(?, '-2 days') AND date(?, '+5 days') AND (? IS NULL OR account_id = ?)
     ORDER BY abs(julianday(date) - julianday(?)), id`)
-  const taken = new Set<number>(), soon = addDays(today(), 2)
+  const names = groupNames(db), taken = new Set<number>(), soon = addDays(today(), 2)
   return (db.prepare('SELECT * FROM planned ORDER BY due_on IS NULL, due_on, id').all() as Row[]).map((p) => {
     const every = p.every as Planned['every'], amount = Number(p.amount), account = num(p.account_id), ends = text(p.ends_on), first = text(p.due_on)
     let due = first
@@ -119,7 +129,7 @@ export function planned(db: DatabaseSync): Planned[] {
       taken.add(Number(paid.id))
       due = MONTHS[every] ? addMonthsToDate(first!, n * MONTHS[every]) : null
     }
-    return { id: Number(p.id), name: String(p.name), group: p.kind as Group, amount, every, accountId: account, dueOn: due && ends && due > ends ? null : due, endsOn: ends, note: text(p.note) }
+    return { id: Number(p.id), name: String(p.name), group: p.kind as Group, label: text(p.label) ?? names[p.kind as Group], amount, every, accountId: account, dueOn: due && ends && due > ends ? null : due, endsOn: ends, note: text(p.note) }
   })
 }
 
@@ -136,7 +146,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), planned: planned(db), loans: loans(db), imports: imports(db), today: today(), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailBox(db), months }
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), planned: planned(db), groupNames: groupNames(db), groups: groups(db), loans: loans(db), imports: imports(db), today: today(), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailBox(db), months }
 }
 
 /** Totals by category for a range of dates. */
@@ -219,24 +229,24 @@ export function dues(db: DatabaseSync): Due[] {
   const now = today()
   const until = addDays(now, 31)
   const all = accounts(db)
-  const names = new Map(all.map((a) => [a.id, a.name]))
+  const title = groupNames(db), names = new Map(all.map((a) => [a.id, a.name]))
   const cards = new Set(all.filter((a) => a.kind === 'card').map((a) => a.id))
   const out: Due[] = bills(db).filter((b) => !b.paidOn && b.dueDate <= until)
-    .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', group: 'card', accountId: b.accountId, id: b.id, onCard: false }))
+    .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', group: 'card', label: title.card, accountId: b.accountId, id: b.id, onCard: false }))
   for (const l of loans(db)) {
     if (l.direction !== 'borrowed' || !l.emi) continue
     const { next } = loanStatus({ ...l, emi: l.emi }, l.payments, addDays(now, -1))
-    if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', group: 'loan', accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
+    if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', group: 'loan', label: title.loan, accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
   }
   const premiums = policies(db).filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
-  for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', group: 'policy', accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
+  for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', group: 'policy', label: title.policy, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
   const plans = planned(db)
-  for (const p of plans) if (p.dueOn && p.dueOn <= until) out.push({ date: p.dueOn, name: p.name, amount: p.amount, kind: 'planned', group: p.group, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
+  for (const p of plans) if (p.dueOn && p.dueOn <= until) out.push({ date: p.dueOn, name: p.name, amount: p.amount, kind: 'planned', group: p.group, label: p.label, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
   for (const a of notPlanned(apps(db), plans)) {
     // A premium on autopay is also found as a repeating charge. It is one payment.
     const premium = premiums.some((p) => p.premium === a.usual && Math.abs(daysBetween(p.dueOn!, a.next)) <= 5 && (p.accountId === null || p.accountId === a.accountId))
     if (a.active && !premium && a.next >= now && a.next <= until) {
-      out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', group: a.group, accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
+      out.push({ date: a.next, name: a.merchant, amount: a.usual, kind: 'app', group: a.group, label: a.label, accountId: a.accountId, id: null, onCard: cards.has(a.accountId) })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))
@@ -269,10 +279,10 @@ export function year(db: DatabaseSync, y: string, first = 1): YearView {
 export function apps(db: DatabaseSync): AppRow[] {
   const now = today()
   const rows = db.prepare(`
-    SELECT t.merchant, t.account_id, t.category_id, t.date, -t.amount AS amount, c.name AS category, c.kind, r.kind AS chosen FROM transactions t
+    SELECT t.merchant, t.account_id, t.category_id, t.date, -t.amount AS amount, c.name AS category, c.kind, r.kind AS chosen, r.label FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id LEFT JOIN repeating r ON r.merchant = t.merchant
     WHERE t.amount < 0 AND coalesce(c.kind, 'spend') IN ('spend', 'invest') ORDER BY t.date`).all() as Row[]
-  const groups = new Map<string, Row[]>()
+  const names = groupNames(db), groups = new Map<string, Row[]>()
   for (const r of rows) {
     const key = `${r.account_id}|${r.merchant}`
     const group = groups.get(key)
@@ -284,9 +294,10 @@ export function apps(db: DatabaseSync): AppRow[] {
     const pattern = findPattern(g.map((r) => ({ date: String(r.date), amount: Number(r.amount) })), now)
     if (!pattern) continue
     const latest = g.at(-1)!
+    const group = (text(latest.chosen) ?? guessGroup(String(latest.merchant), text(latest.category), text(latest.kind) as CategoryKind | null)) as Group
     out.push({
       merchant: String(latest.merchant), accountId: Number(latest.account_id), categoryId: num(latest.category_id), ...pattern,
-      group: (text(latest.chosen) ?? guessGroup(String(latest.merchant), text(latest.category), text(latest.kind) as CategoryKind | null)) as Group,
+      group, label: text(latest.label) ?? names[group],
       paidThisYear: g.filter((r) => String(r.date) > addDays(now, -365)).reduce((s, r) => s + Number(r.amount), 0),
     })
   }

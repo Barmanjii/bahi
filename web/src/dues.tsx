@@ -3,14 +3,12 @@ import { addDays, daysBetween } from '../../shared/dates.ts'
 import type { Due, DueGroup } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
+import { groupEmoji, RenameGroup } from './groups.tsx'
 import { api, day, monthName, rupees } from './lib.ts'
 import { EditPlanned } from './planned.tsx'
 import { Choice, Money, useLedger } from './ui.tsx'
 
-const GROUPS: Record<DueGroup, { title: string; one: string; emoji: string }> = {
-  card: { title: 'Card bills', one: 'Card bill', emoji: '💳' }, loan: { title: 'Loans', one: 'EMI', emoji: '🏦' }, sip: { title: 'SIPs', one: 'SIP', emoji: '📈' },
-  bill: { title: 'Rent and bills', one: 'Bill', emoji: '🏠' }, subscription: { title: 'Subscriptions', one: 'Subscription', emoji: '🔔' }, policy: { title: 'Insurance', one: 'Insurance', emoji: '🛡️' },
-}
+const ONE: Record<DueGroup, string> = { card: 'Card bill', loan: 'EMI', sip: 'SIP', bill: 'Bill', subscription: 'Subscription', policy: 'Insurance' }
 const VIEWS = { type: 'By type', date: 'By date' }
 const sum = (ds: Due[]) => ds.reduce((s, d) => s + d.amount, 0)
 
@@ -27,7 +25,7 @@ export function DueList({ dues }: { dues: Due[] }) {
   const month = setup.today.slice(0, 7), fromBank = dues.filter((d) => !d.onCard), onCard = dues.filter((d) => d.onCard)
   const now = fromBank.filter((d) => d.date.slice(0, 7) <= month), later = fromBank.filter((d) => !now.includes(d))
   const about = (d: Due, grouped: boolean) => [
-    d.kind === 'policy' && d.date < setup.today ? 'The cover may have stopped' : !grouped && GROUPS[d.group].one,
+    d.kind === 'policy' && d.date < setup.today ? 'The cover may have stopped' : !grouped && ONE[d.group],
     d.kind !== 'bill' && account(d) && `${grouped ? (d.onCard ? 'On' : 'From') : d.onCard ? 'on' : 'from'} ${account(d)}`,
   ].filter(Boolean).join(grouped ? ', ' : ' ')
   const list = (rows: Due[], grouped = false) => (
@@ -45,25 +43,26 @@ export function DueList({ dues }: { dues: Due[] }) {
       ))}
     </ol>
   )
-  const groups = (Object.keys(GROUPS) as DueGroup[]).map((key) => ({ key, rows: now.filter((d) => d.group === key) })).filter((g) => g.rows.length).sort((a, b) => sum(b.rows) - sum(a.rows))
+  const groups = [...new Set(now.map((d) => d.label))].map((label) => ({ label, rows: now.filter((d) => d.label === label) })).sort((a, b) => sum(b.rows) - sum(a.rows))
   return (
     <aside className="dues">
       <h2>Still to pay in {monthName(month)}</h2>
       {now.length > 0 ? <p className="dues-total"><Money paise={sum(now)} /></p> : <p className="hint">{dues.length ? `Nothing more is due in ${monthName(month)}.` : 'Nothing due. Add card bills, loans, rent and SIPs to see them here before they are late.'}</p>}
       {now.length > 1 && <Choice label="Show what is due" options={VIEWS} value={view} pick={(v) => { localStorage.setItem('dues', v); setView(v) }} />}
-      {view === 'date' ? list(now) : groups.map(({ key, rows }) => {
+      {view === 'date' ? list(now) : groups.map(({ label, rows }) => {
         const late = rows.filter((d) => d.date < setup.today).length
         return (
-          <details key={key} className="due-group">
+          <details key={label} className="due-group">
             <summary>
-              <Sticker emoji={GROUPS[key].emoji} />
-              <span className="what">{GROUPS[key].title}<small>{rows.length === 1 ? rows[0].name : `${rows.length} payments`}</small>
+              <Sticker emoji={groupEmoji(setup, label)} />
+              <span className="what">{label}<small>{rows.length === 1 ? rows[0].name : `${rows.length} payments`}</small>
                 <small className={late ? 'late' : undefined}>{late ? `${late} late` : rows.length > 1 ? `Next ${when(rows[0]).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : when(rows[0])}</small></span>
               <Money paise={sum(rows)} />
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
               <span className="bar"><i style={{ width: `${(sum(rows) / sum(now)) * 100}%` }} /></span>
             </summary>
             {list(rows, true)}
+            <p className="group-tools">{setup.groups.includes(label) && <button className="link" onClick={() => open(<EditPlanned into={label} />)}>Add to this group</button>}<button className="link" onClick={() => open(<RenameGroup label={label} />)}>Rename</button></p>
           </details>
         )
       })}

@@ -59,7 +59,7 @@ export interface Policy {
 }
 /** A payment the person knows is coming, such as rent or a SIP. */
 export interface Planned {
-  id: number; name: string; group: Group; amount: number; every: PolicyEvery; accountId: number | null
+  id: number; name: string; group: Group; label: string; amount: number; every: PolicyEvery; accountId: number | null
   /** The next one that is not paid yet. Null once there are no more. */
   dueOn: string | null
   endsOn: string | null; note: string | null
@@ -102,6 +102,8 @@ export interface Line { categoryId: number | null; name: string; total: number; 
 export type DueGroup = 'card' | 'loan' | 'policy' | Group
 export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app' | 'policy' | 'planned'; accountId: number | null; id: number | null
   group: DueGroup
+  /** The name of the group it is shown in, which a person can choose. */
+  label: string
   /** Lands on a card, so it is paid later as part of that card's bill. */
   onCard: boolean
 }
@@ -127,6 +129,7 @@ export interface AppRow {
   usual: number; last: string; next: string; change: number; active: boolean; paidThisYear: number
   /** Guessed from the name and category, unless a person chose it. */
   group: Group
+  label: string
 }
 /** One way to spend less. The amounts are what was found, and the page puts them into words. */
 export interface Cut {
@@ -146,7 +149,9 @@ export interface PatternView {
   week: number[]
   places: { merchant: string; categoryId: number | null; times: number; total: number }[]
 }
-export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; planned: Planned[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
+export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; planned: Planned[]; groupNames: Record<DueGroup, string>
+  /** The groups a payment can be put in: the built-in ones, then the ones a person made. */
+  groups: string[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

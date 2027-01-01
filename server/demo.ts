@@ -101,6 +101,7 @@ export function fillDemo(db: DatabaseSync) {
   const plan = db.prepare("INSERT INTO planned (name, kind, amount, every, due_on, account_id) VALUES (?, 'sip', ?, 'month', ?, ?)")
   plan.run('Lotus Flexi Fund', 200000, addDays(now, 3), cardId(bank))
   plan.run('Peepal Gold Fund', 150000, addDays(now, 8), cardId(bank))
+  db.prepare("INSERT INTO planned (name, kind, label, amount, every, due_on, account_id) VALUES ('Pocket money for Ma', 'bill', 'Family', 300000, 'month', ?, ?)").run(addDays(now, 6), cardId(bank))
   const loan = db.prepare('INSERT INTO loans (name, direction, principal, rate, emi, first_due, account_id, why, rate_type, close_fee, close_after, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
   const start = `${addMonths(now.slice(0, 7), -14)}-05`
   loan.run('Lotus personal loan', 'borrowed', 26500000, 11.9, emiFor(26500000, 11.9, 36), start, cardId(bank),
