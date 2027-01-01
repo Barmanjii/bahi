@@ -65,7 +65,7 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 
 - It asks Google for read only access and fetches mails from bank and card company addresses only. `server/mail.ts` has the list.
 - New mails are looked for every five minutes while Bahi is open, and when it opens.
-- Everything waits in the Inbox until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book.
+- Everything waits in the Inbox until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book. A mail that Google cannot tie to the bank still waits.
 - Only payments that your bank mails about can be found. Load the statement at the end of the month for the rest. What a mail already brought is not added twice.
 - Mails go straight from Google to your computer. Bahi keeps the payment or bill it found with the mail's sender and subject, not the mail itself.
 - You need your own Google key for now. The dialog has the steps. Google shows a warning because the key's app is not verified by them.

@@ -75,7 +75,8 @@ export interface InboxItem {
   minimum: number | null; dueOn: string | null; categoryId: number | null
   /** The entry or bill already in the book that this looks the same as. */
   have: number | null
-  fromGmail: boolean
+  /** True when Google checked that the mail came from the bank. */
+  proven: boolean
   /** True for a mail in Gmail that can have its statement attached. */
   attached: boolean
 }

@@ -118,9 +118,11 @@ const bodies = (p: Part): string[] => [
 export function toMail(m: Message): Mail | null {
   const header = (name: string) => m.payload.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
   const from = header('from').match(/<([^<>]+)>\s*$/)?.[1] ?? header('from').trim()
-  if (!fromBank(from) || /\bdmarc=fail/i.test(header('authentication-results'))) return null
+  // Google writes its own result on top. Quoted parts are left out, because the sender chooses them.
+  const checks = header('authentication-results').replace(/"[^"]*"/g, '')
+  if (!fromBank(from) || /\bdmarc=fail/i.test(checks)) return null
   const day = new Date(Number(m.internalDate)), pad = (n: number) => String(n).padStart(2, '0')
-  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}` }
+  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, proven: /^\s*mx\.google\.com;.*;\s*dmarc=pass\b/is.test(checks) }
   // Some banks send a plain copy that says nothing, so the copy that can be read wins.
   const texts = bodies(m.payload), good = texts.find((text) => { const r = readMail({ ...mail, text }); return r && r.kind !== 'unread' })
   return { ...mail, text: good ?? texts.join('\n\n') }
@@ -133,9 +135,9 @@ export function setAuto(db: DatabaseSync, auto: boolean) {
   save(db, { ...s, auto })
   if (auto) addKnown(db)
 }
-/** Adds what came from Gmail for an account that the book knows. The rest waits for the person. A pasted mail always waits. */
+/** Adds what Google proved to be from the bank, for an account that the book knows. The rest waits for the person, and so does a pasted mail. */
 function addKnown(db: DatabaseSync) {
-  const sure = inbox(db).filter((i) => i.fromGmail && i.accountId !== null && i.kind !== 'unread')
+  const sure = inbox(db).filter((i) => i.proven && i.accountId !== null && i.kind !== 'unread')
   return addFromInbox(db, sure.map((i) => ({ id: i.id, categoryId: i.categoryId, again: false }))).added
 }
 

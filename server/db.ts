@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY, mail_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('entry','bill','unread')),
   state TEXT NOT NULL CHECK (state IN ('new','added','skipped')), sender TEXT NOT NULL, subject TEXT NOT NULL, received_on TEXT NOT NULL,
   last4 TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL, date TEXT, description TEXT, amount INTEGER, minimum INTEGER, due_on TEXT,
-  transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL);
+  transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL, proven INTEGER);
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
@@ -95,7 +95,7 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 9
+export const VERSION = 10
 
 /** Tables that older backups do not have, with the version that brought them. */
 export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7, planned: 9 }
@@ -105,6 +105,7 @@ const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
   categories: ['early INTEGER'],
   loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
   policies: ['whose TEXT', 'nominee TEXT'],
+  inbox: ['proven INTEGER'],
 }
 
 /** Opens a book, creating it with a template's categories when it is new. */
