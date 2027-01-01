@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { MailBox } from '../shared/types.ts'
 import { readSetting, writeSetting } from './db.ts'
 import { bad } from './http.ts'
-import { takeMails } from './inbox.ts'
+import { addFromInbox, inbox, takeMails } from './inbox.ts'
 import { fromBank, readMail, SENDERS, textOf } from './mail.ts'
 import type { Mail } from './mail.ts'
 
@@ -18,7 +18,7 @@ const SHARED: Key | null = null
 const BATCH = 40
 
 interface Key { id: string; secret: string }
-interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean }
+interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
 interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number }
 interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
 
@@ -32,7 +32,7 @@ const save = (db: DatabaseSync, value: Saved | null) => writeSetting(db, 'gmail'
 /** The connected mailbox, without anything secret. */
 export function mailBox(db: DatabaseSync): MailBox {
   const s = saved(db)
-  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, ownKey: SHARED === null }
+  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, auto: s?.auto === true, ownKey: SHARED === null }
 }
 
 async function ask(url: string, init: RequestInit = {}): Promise<Response> {
@@ -126,6 +126,19 @@ export function toMail(m: Message): Mail | null {
   return { ...mail, text: good ?? texts.join('\n\n') }
 }
 
+/** Chooses whether payments and bills go into the book by themselves. Turning it on also adds the ones that wait. */
+export function setAuto(db: DatabaseSync, auto: boolean) {
+  const s = saved(db)
+  if (!s) throw bad('Connect Gmail first.')
+  save(db, { ...s, auto })
+  if (auto) addKnown(db)
+}
+/** Adds what came from Gmail for an account that the book knows. The rest waits for the person. A pasted mail always waits. */
+function addKnown(db: DatabaseSync) {
+  const sure = inbox(db).filter((i) => i.fromGmail && i.accountId !== null && i.kind !== 'unread')
+  return addFromInbox(db, sure.map((i) => ({ id: i.id, categoryId: i.categoryId, again: false }))).added
+}
+
 /** Reads the next few mails. Call it again while `left` is more than zero. */
 export async function readGmail(db: DatabaseSync): Promise<{ found: number; left: number; total: number }> {
   const s = saved(db)
@@ -156,11 +169,12 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
   // Disconnected, or connected to another mailbox, while Google was answering.
   if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0 }
   const { found } = takeMails(db, mails), done = new Set(batch)
+  if (saved(db)!.auto) addKnown(db)
   now.queue = now.queue?.filter((id) => !done.has(id))
   const left = now.queue?.length ?? 0, total = now.total
   if (!left) {
     now.queue = undefined
-    save(db, { ...s, since: now.began, readAt: Date.now() })
+    save(db, { ...saved(db)!, since: now.began, readAt: Date.now() })
   }
   return { found, left, total }
 }

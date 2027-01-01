@@ -186,7 +186,7 @@ th { text-align: left; font-weight: 500; }
 .inbox .who b { display: block; font-weight: 600; overflow-wrap: anywhere; } .inbox .amt { text-align: right; min-width: 100px; }
 .inbox-actions { display: flex; gap: 8px; } .inbox-actions select { width: 190px; }
 .mailbox { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; margin-bottom: 22px; padding: 14px 22px; border-radius: 3px; background: var(--page); box-shadow: var(--shadow); }
-.mailbox p b, .promises b { display: block; font-weight: 600; overflow-wrap: anywhere; } .mailbox .problem { grid-column: 1 / -1; }
+.mailbox p b, .promises b { display: block; font-weight: 600; overflow-wrap: anywhere; } .mailbox :is(.problem, .auto) { grid-column: 1 / -1; }
 .promises { display: grid; gap: 12px; margin-bottom: 18px; } .promises li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; } .promises small { display: block; }
 .own-key ol { margin: 0 0 10px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.45; list-style: decimal; } .own-key a { color: var(--action); } .own-key .hint { margin: 0; }
 .which { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 0 0 14px; } .which label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .which { align-items: center; } .which select { width: 230px; } .inbox .hint { padding-bottom: 10px; }

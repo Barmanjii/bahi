@@ -75,11 +75,14 @@ export interface InboxItem {
   minimum: number | null; dueOn: string | null; categoryId: number | null
   /** The entry or bill already in the book that this looks the same as. */
   have: number | null
+  fromGmail: boolean
   /** True for a mail in Gmail that can have its statement attached. */
   attached: boolean
 }
 /** The mailbox that a book reads. `ended` means Google wants the person to connect again. */
 export interface MailBox { email: string | null; readAt: number | null; ended: boolean
+  /** True when what the mails say goes into the book without asking. */
+  auto: boolean
   /** True when the app has no Google key of its own, so each person needs theirs. */
   ownKey: boolean
 }

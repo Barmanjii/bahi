@@ -117,6 +117,24 @@ test('the PDF of a statement mail is fetched when asked for, and only from mails
   assert.equal((await call('GET', `inbox/${pasted.id}/pdf`)).status, 400)
 })
 
+test('payments go in by themselves only when asked to, for a known card, and a pasted mail still waits', async () => {
+  const { call, connect } = server()
+  await connect()
+  await call('POST', 'accounts', { name: 'Gold card', kind: 'card', last4: '4821' })
+  google.messages = [message('a1', 'alerts@neem.bank.in', spent('DOSA CORNER')), message('a2', 'alerts@neem.bank.in', spent('KITE SHOP', 250).replace('4821', '9999'))]
+  await call('POST', 'gmail/read', {})
+  assert.equal((await call('GET', 'transactions')).json.count, 0)
+  assert.equal((await call('PUT', 'gmail/auto', { auto: true })).status, 200)
+  assert.equal((await call('GET', 'setup')).json.mail.auto, true)
+  assert.equal((await call('GET', 'transactions')).json.count, 1)
+  assert.equal((await call('GET', 'inbox')).json.length, 1)
+
+  google.messages.push(message('a3', 'alerts@neem.bank.in', spent('TEA STALL', 30)))
+  for (let n = 0; n < 2; n++) await call('POST', 'gmail/read', {})
+  assert.equal((await call('GET', 'transactions')).json.count, 2)
+  assert.equal((await call('GET', 'setup')).json.mail.auto, true)
+})
+
 test('when Google ends the connection the person is told, and disconnecting forgets the mailbox', async () => {
   const { call, connect, db } = server()
   await connect()
