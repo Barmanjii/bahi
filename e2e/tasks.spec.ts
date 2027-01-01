@@ -54,6 +54,7 @@ test('a file of card entries says which cards and categories are new', async ({ 
   await dialog(page).getByText('1 new category will be added').click()
   await expect(dialog(page).locator('.new-categories dl')).toContainText('Spending')
   await dialog(page).getByRole('button', { name: 'Add 1 entry' }).click()
+  await expect(dialog(page)).toHaveCount(0)
   await open(page, 'accounts')
   await expect(page.getByText(card).first()).toBeVisible()
 })
