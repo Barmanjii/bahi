@@ -362,3 +362,19 @@ test('picking what to cut adds up what a year would keep', async ({ page }) => {
   await first.getByRole('checkbox').uncheck()
   await expect(page.getByText('Within reach, every year')).toBeVisible()
 })
+
+test('what is left to pay shows one total for each type, which opens to show its parts', async ({ page }) => {
+  await open(page, 'month')
+  const dues = page.locator('.dues'), group = dues.locator('.due-group').first()
+  // Late in a month nothing of it may be left.
+  test.skip(await dues.locator('.due-group').count() === 0, 'Nothing is due until the month ends')
+  await expect(group.locator('ol')).toBeHidden()
+  await group.locator('summary').click()
+  await expect(group.locator('ol li').first()).toBeVisible()
+  if (await dues.getByRole('button', { name: 'By date' }).count()) {
+    await dues.getByRole('button', { name: 'By date' }).click()
+    await expect(dues.locator('.due-group')).toHaveCount(0)
+    await page.reload()
+    await expect(dues.getByRole('button', { name: 'By date' })).toHaveAttribute('aria-pressed', 'true')
+  }
+})

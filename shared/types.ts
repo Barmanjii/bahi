@@ -87,7 +87,10 @@ export interface Loan {
   payments: { id: number; date: string; amount: number }[]
 }
 export interface Line { categoryId: number | null; name: string; total: number; count: number; limit: number | null }
+/** What a payment is for, which is how the month page groups what is left to pay. */
+export type DueGroup = 'card' | 'loan' | 'policy' | Group
 export interface Due { date: string; name: string; amount: number; kind: 'bill' | 'loan' | 'app' | 'policy'; accountId: number | null; id: number | null
+  group: DueGroup
   /** Lands on a card, so it is paid later as part of that card's bill. */
   onCard: boolean
 }

@@ -261,7 +261,7 @@ test('a card EMI is marked as part of the card bill', async () => {
   await call('POST', '/api/accounts', { name: 'Card', kind: 'card' })
   await call('POST', '/api/loans', { name: 'Phone', direction: 'borrowed', principal: 1200000, months: 12, firstDue: today(), accountId: 1 })
   const { dues } = (await call('GET', `/api/month/${today().slice(0, 7)}`)).json
-  assert.deepEqual(dues.map((d: any) => [d.name, d.amount, d.onCard]), [['Phone', 100000, true]])
+  assert.deepEqual(dues.map((d: any) => [d.name, d.amount, d.group, d.onCard]), [['Phone', 100000, 'loan', true]])
 })
 
 test('a loan can be corrected, and nonsense interest is refused', async () => {
