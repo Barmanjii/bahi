@@ -4,6 +4,7 @@ import type { Due, DueGroup } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { api, day, monthName, rupees } from './lib.ts'
+import { EditPlanned } from './planned.tsx'
 import { Choice, Money, useLedger } from './ui.tsx'
 
 const GROUPS: Record<DueGroup, { title: string; one: string; emoji: string }> = {
@@ -15,7 +16,7 @@ const sum = (ds: Due[]) => ds.reduce((s, d) => s + d.amount, 0)
 
 /** What is left to pay this month, as one total for each type that opens to show its parts, or all of it by date. Next month waits in a closed list. */
 export function DueList({ dues }: { dues: Due[] }) {
-  const { setup } = useLedger()
+  const { setup, open } = useLedger()
   const act = useAct()
   const [view, setView] = useState<keyof typeof VIEWS>(() => (localStorage.getItem('dues') === 'date' ? 'date' : 'type'))
   const account = (d: Due) => setup.accounts.find((a) => a.id === d.accountId)?.name
@@ -34,10 +35,11 @@ export function DueList({ dues }: { dues: Due[] }) {
       {rows.map((d) => (
         <li key={`${d.kind}${d.id}${d.name}${d.accountId}`} className={d.date < setup.today ? 'late' : ''}>
           <span className="when">{when(d)}</span>
-          <span className="what">{d.kind === 'bill' ? <a href={`#/card?id=${d.accountId}&bill=${d.id}`}>{d.name}</a> : d.name}<small>{about(d, grouped)}</small></span>
+          <span className="what">{d.kind === 'bill' ? <a href={`#/card?id=${d.accountId}&bill=${d.id}`}>{d.name}</a> : d.kind === 'planned' ? <button className="link" onClick={() => open(<EditPlanned plan={setup.planned.find((p) => p.id === d.id)} />)}>{d.name}</button> : d.name}<small>{about(d, grouped)}</small></span>
           <span className="how-much"><Money paise={d.amount} />
             {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
             {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}>Mark paid</button>}
+            {d.kind === 'planned' && <button className="small" onClick={() => act(() => api(`planned/${d.id}/paid`, 'POST', { dueOn: d.date }), `${d.name} marked as paid`)}>Mark paid</button>}
           </span>
         </li>
       ))}
@@ -47,7 +49,7 @@ export function DueList({ dues }: { dues: Due[] }) {
   return (
     <aside className="dues">
       <h2>Still to pay in {monthName(month)}</h2>
-      {now.length > 0 ? <p className="dues-total"><Money paise={sum(now)} /></p> : <p className="hint">{dues.length ? `Nothing more is due in ${monthName(month)}.` : 'Nothing due. Add card bills and loans to see them here before they are late.'}</p>}
+      {now.length > 0 ? <p className="dues-total"><Money paise={sum(now)} /></p> : <p className="hint">{dues.length ? `Nothing more is due in ${monthName(month)}.` : 'Nothing due. Add card bills, loans, rent and SIPs to see them here before they are late.'}</p>}
       {now.length > 1 && <Choice label="Show what is due" options={VIEWS} value={view} pick={(v) => { localStorage.setItem('dues', v); setView(v) }} />}
       {view === 'date' ? list(now) : groups.map(({ key, rows }) => {
         const late = rows.filter((d) => d.date < setup.today).length
@@ -65,6 +67,7 @@ export function DueList({ dues }: { dues: Due[] }) {
           </details>
         )
       })}
+      <p><button className="link" onClick={() => open(<EditPlanned />)}>Add rent, a SIP or a bill</button></p>
       {later.length > 0 && <details>
         <summary>{rupees(sum(later))} more due by {day(addDays(setup.today, 31), setup.today)}</summary>
         {list(later)}

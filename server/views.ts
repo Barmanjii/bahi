@@ -3,9 +3,10 @@ import { cardYear } from '../shared/cards.ts'
 import { addDays, addMonths, addMonthsToDate, daysBetween, daysIn, today } from '../shared/dates.ts'
 import { loanStatus } from '../shared/loan.ts'
 import { findPattern } from '../shared/recurring.ts'
-import { guessGroup } from '../shared/repeating.ts'
+import { MONTHS } from '../shared/policies.ts'
+import { guessGroup, notPlanned } from '../shared/repeating.ts'
 import type { Group } from '../shared/repeating.ts'
-import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
+import type { Account, AppRow, Bill, BilledView, CardFacts, Category, CategoryKind, Due, ImportedFile, Line, Loan, MonthView, Planned, Policy, Setup, Transaction, YearView } from '../shared/types.ts'
 import { mailBox } from './gmail.ts'
 
 type Row = Record<string, unknown>
@@ -104,6 +105,24 @@ export function policies(db: DatabaseSync): Policy[] {
   }))
 }
 
+/** Payments a person planned, each with the next one still to pay. One that shows up in the entries at the same price, from two days before to five days after, is taken as paid. */
+export function planned(db: DatabaseSync): Planned[] {
+  const match = db.prepare(`SELECT id FROM transactions WHERE amount = ? AND date BETWEEN date(?, '-2 days') AND date(?, '+5 days') AND (? IS NULL OR account_id = ?)
+    ORDER BY abs(julianday(date) - julianday(?)), id`)
+  const taken = new Set<number>(), soon = addDays(today(), 2)
+  return (db.prepare('SELECT * FROM planned ORDER BY due_on IS NULL, due_on, id').all() as Row[]).map((p) => {
+    const every = p.every as Planned['every'], amount = Number(p.amount), account = num(p.account_id), ends = text(p.ends_on), first = text(p.due_on)
+    let due = first
+    for (let n = 1; due && due <= soon; n++) {
+      const paid = (match.all(-amount, due, due, account, account, due) as Row[]).find((t) => !taken.has(Number(t.id)))
+      if (!paid) break
+      taken.add(Number(paid.id))
+      due = MONTHS[every] ? addMonthsToDate(first!, n * MONTHS[every]) : null
+    }
+    return { id: Number(p.id), name: String(p.name), group: p.kind as Group, amount, every, accountId: account, dueOn: due && ends && due > ends ? null : due, endsOn: ends, note: text(p.note) }
+  })
+}
+
 /** Statements loaded so far, newest first, so a wrong one can be taken out again. */
 export function imports(db: DatabaseSync): ImportedFile[] {
   return (db.prepare(`SELECT i.*, count(t.id) AS n FROM imports i LEFT JOIN transactions t ON t.import_id = i.id
@@ -117,7 +136,7 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), loans: loans(db), imports: imports(db), today: today(), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailBox(db), months }
+  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), planned: planned(db), loans: loans(db), imports: imports(db), today: today(), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailBox(db), months }
 }
 
 /** Totals by category for a range of dates. */
@@ -195,7 +214,7 @@ export function month(db: DatabaseSync, m: string): MonthView {
   }
 }
 
-/** Everything expected to be paid in the next 31 days, plus card bills and premiums already late. */
+/** Everything expected to be paid in the next 31 days, plus what is already late. */
 export function dues(db: DatabaseSync): Due[] {
   const now = today()
   const until = addDays(now, 31)
@@ -211,7 +230,9 @@ export function dues(db: DatabaseSync): Due[] {
   }
   const premiums = policies(db).filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
   for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', group: 'policy', accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
-  for (const a of apps(db)) {
+  const plans = planned(db)
+  for (const p of plans) if (p.dueOn && p.dueOn <= until) out.push({ date: p.dueOn, name: p.name, amount: p.amount, kind: 'planned', group: p.group, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
+  for (const a of notPlanned(apps(db), plans)) {
     // A premium on autopay is also found as a repeating charge. It is one payment.
     const premium = premiums.some((p) => p.premium === a.usual && Math.abs(daysBetween(p.dueOn!, a.next)) <= 5 && (p.accountId === null || p.accountId === a.accountId))
     if (a.active && !premium && a.next >= now && a.next <= until) {

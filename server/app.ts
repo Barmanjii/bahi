@@ -293,6 +293,35 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.delete('/api/policies/:id', (c) => { run('DELETE FROM policies WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
+  const plannedFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'group', Object.keys(GROUPS), 'What it is'), read.positive(b, 'amount', 'The amount'),
+    read.oneOf(b, 'every', Object.keys(MONTHS), 'How often it is paid'), maybe(b, 'dueOn', () => read.date(b, 'dueOn', 'The next payment')), maybe(b, 'endsOn', () => read.date(b, 'endsOn', 'The last day')),
+    maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account')), maybe(b, 'note', () => read.text(b, 'note', 'The note', 500))] as const
+  app.post('/api/planned', async (c) => {
+    db.prepare('INSERT INTO planned (name, kind, amount, every, due_on, ends_on, account_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(...plannedFields(await readBody(c)))
+    return c.json({ ok: true })
+  })
+  app.put('/api/planned/:id', async (c) => {
+    run('UPDATE planned SET name = ?, kind = ?, amount = ?, every = ?, due_on = ?, ends_on = ?, account_id = ?, note = ? WHERE id = ?', ...plannedFields(await readBody(c)), idOf(c))
+    return c.json({ ok: true })
+  })
+  // `dueOn` says which payment was made, so a second click changes nothing.
+  app.post('/api/planned/:id/paid', async (c) => {
+    const b = await readBody(c), due = read.date(b, 'dueOn', 'The payment'), plan = views.planned(db).find((p) => p.id === idOf(c))
+    if (plan?.dueOn !== due) throw bad('That payment is already marked as paid. Reload the page.')
+    run('UPDATE planned SET due_on = ? WHERE id = ?', MONTHS[plan.every] ? addMonthsToDate(due, MONTHS[plan.every]) : null, plan.id)
+    return c.json({ ok: true })
+  })
+  app.delete('/api/planned/:id', (c) => { run('DELETE FROM planned WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
+  // Rent or a SIP that was added as insurance, because there was no other place for it.
+  app.post('/api/policies/:id/move', async (c) => {
+    const group = read.oneOf(await readBody(c), 'group', Object.keys(GROUPS), 'What it is')
+    atomically(db, () => {
+      db.prepare('INSERT INTO planned (name, kind, amount, every, due_on, ends_on, account_id, note) SELECT name, ?, premium, every, due_on, ends_on, account_id, note FROM policies WHERE id = ?').run(group, idOf(c))
+      run('DELETE FROM policies WHERE id = ?', idOf(c))
+    })
+    return c.json({ ok: true })
+  })
+
   app.post('/api/import/preview', async (c) => {
     const b = await readBody(c)
     if (typeof b.text !== 'string') throw bad('Choose a CSV file.')
