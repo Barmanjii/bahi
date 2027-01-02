@@ -52,37 +52,48 @@ export function PaceChart({ view }: { view: MonthView }) {
   )
 }
 
-/** Money in beside money out, one pair of bars a month. */
+const GRAPHS = [['bars', 'Bars'], ['lines', 'Lines'], ['left', 'Left over']] as const
+
+/** Money in and out for twelve months, as pairs of bars, as two lines, or as what was left each month. */
 export function YearChart({ view }: { view: YearView }) {
   const [on, setOn] = useState<number | null>(null)
   const out = (m: YearView['months'][number]) => m.spend + m.loan + m.invest
   const [box, W] = useWidth(920)
   const H = W < 600 ? 200 : 260, L = 48, B = 28, T = 12
-  const max = ceiling(Math.max(...view.months.flatMap((m) => [m.in, out(m)]), 100))
-  const Y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / max)
+  const [graph, setGraph] = useState<string>(() => GRAPHS.find(([k]) => k === localStorage.getItem('year-graph'))?.[0] ?? 'bars')
+  const left = (m: YearView['months'][number]) => m.in - out(m)
+  const all = graph === 'left' ? view.months.map(left) : view.months.flatMap((m) => [m.in, out(m)])
+  const max = ceiling(Math.max(...all, 100)), least = Math.min(...all), min = least < 0 ? -ceiling(-least) : 0
+  const Y = (v: number) => T + (H - T - B) * (1 - (v - min) / (max - min))
   const slot = (W - L) / 12
   const wide = Math.min(18, Math.floor(slot * 0.32))
   const bar = (x: number, v: number, cls: string) => {
     const y = Y(v), h = Y(0) - y, r = Math.min(4, h, wide / 2)
-    return h > 0 && <path className={cls} d={`M${x} ${Y(0)}V${y + r}q0 ${-r} ${r} ${-r}h${wide - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}z`} />
+    return v > 0 && h > 0 && <path className={cls} d={`M${x} ${Y(0)}V${y + r}q0 ${-r} ${r} ${-r}h${wide - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}z`} />
   }
+  const middle = (i: number) => L + slot * i + slot / 2
+  const line = (of: (m: YearView['months'][number]) => number) => view.months.map((m, i) => (m.hasData ? `${view.months[i - 1]?.hasData ? 'L' : 'M'}${middle(i)} ${Y(of(m))}` : '')).join('')
   const m = on === null ? null : view.months[on]
   return (
     <figure className="chart">
       <figcaption>
-        <span className="key"><i className="in" /> Money in</span>
-        <span className="key"><i className="out" /> Money out, with loans and investments</span>
+        {graph === 'left' ? <span>What was left each month, after loans and investments</span> : <><span className="key"><i className="in" /> Money in</span>
+          <span className="key"><i className="out" /> Money out, with loans and investments</span></>}
+        <span className="switch" role="group" aria-label="Kind of graph">{GRAPHS.map(([k, label]) => <button key={k} aria-pressed={k === graph} onClick={() => { localStorage.setItem('year-graph', k); setGraph(k) }}>{label}</button>)}</span>
       </figcaption>
       <div className="chart-box" ref={box}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Money in and out for each month of ${view.label}. The table below has the same numbers.`}>
-          {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={W} y1={Y(max * f)} y2={Y(max * f)} className="grid" /><text x={L - 8} y={Y(max * f) + 4} textAnchor="end">{short(max * f)}</text></g>)}
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${graph === 'left' ? 'What was left' : 'Money in and out'} for each month of ${view.label}. The table below has the same numbers.`}>
+          {[...(min ? [min] : []), 0, max / 2, max].map((v) => <g key={v}><line x1={L} x2={W} y1={Y(v)} y2={Y(v)} className="grid" />{(v >= 0 || Y(v) - Y(0) > 16) && <text x={L - 8} y={Y(v) + 4} textAnchor="end">{v < 0 && '−'}{short(Math.abs(v))}</text>}</g>)}
           {view.months.map((row, i) => (
             <g key={row.month} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)} onClick={() => row.hasData && go('month', { m: row.month })} className={row.hasData ? 'slot' : ''}>
               <rect x={L + slot * i} y={T} width={slot} height={H - T} className={on === i ? 'band on' : 'band'} />
-              {bar(L + slot * i + slot / 2 - wide - 1, row.in, 'in')}{bar(L + slot * i + slot / 2 + 1, out(row), 'out')}
-              <text x={L + slot * i + slot / 2} y={H - 8} textAnchor="middle">{monthShort(row.month)}</text>
+              {graph === 'bars' && <>{bar(middle(i) - wide - 1, row.in, 'in')}{bar(middle(i) + 1, out(row), 'out')}</>}
+              {graph === 'left' && row.hasData && <rect className={left(row) < 0 ? 'less' : 'more'} x={middle(i) - wide} width={wide * 2} y={Math.min(Y(0), Y(left(row)))} height={Math.abs(Y(0) - Y(left(row)))} rx={Math.min(3, Math.abs(Y(0) - Y(left(row))) / 2)} />}
+              <text x={middle(i)} y={H - 8} textAnchor="middle">{monthShort(row.month)}</text>
             </g>
           ))}
+          {graph === 'lines' && <g className="lines"><path className="in" d={line((m) => m.in)} /><path className="out" d={line(out)} />
+            {view.months.map((m, i) => m.hasData && <g key={m.month}><circle className="in" cx={middle(i)} cy={Y(m.in)} r="4" /><circle className="out" cx={middle(i)} cy={Y(out(m))} r="4" /></g>)}</g>}
         </svg>
         {m?.hasData && (
           <div className="tip" style={{ left: `${((L + slot * (on! + 0.5)) / W) * 100}%` }} data-side={on! > 8 ? 'left' : on! < 3 ? 'right' : 'mid'}>

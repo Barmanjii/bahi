@@ -339,6 +339,9 @@ dt { color: var(--ink-2); }
 path.in { fill: var(--in); } path.out { fill: var(--out); }
 .band { fill: transparent; } .band.on { fill: var(--press); }
 .slot { cursor: pointer; }
+.chart figcaption { align-items: center; } .chart .switch { margin-left: auto; } .chart .switch button { min-height: 34px; padding: 2px 12px; }
+.chart .more { fill: var(--in); } .chart .less { fill: var(--out); }
+.lines { pointer-events: none; } .lines path { stroke-width: 2.5; stroke-linejoin: round; } .lines path.in { stroke: var(--in); } .lines path.out { stroke: var(--out); stroke-dasharray: 7 4; } .lines .in { fill: var(--in); } .lines .out { fill: var(--out); } .lines path.in, .lines path.out { fill: none; }
 .tip { position: absolute; top: 0; transform: translateX(-50%); min-width: 170px; padding: 10px 14px; background: var(--ink); color: var(--page); border-radius: 6px; font-size: var(--small); pointer-events: none; }
 .tip[data-side="left"] { transform: translateX(calc(-100% - 44px)); } .tip[data-side="right"] { transform: translateX(44px); }
 .tip dl { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; }
@@ -655,7 +658,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .compare td { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 !important; border: 0 !important; } .compare td:empty { display: none; } .compare td[data-head]::before { content: attr(data-head); color: var(--ink-2); }
   .spine { padding-top: max(14px, env(safe-area-inset-top)); }
   .cards { grid-template-columns: minmax(0, 1fr); } .bill-bars { gap: 0; margin-inline: -14px; } .bill-bars button, .premiums .bill-bars > div { font-size: var(--tiny); } .premiums .bill-bars small { font-size: var(--tiny); }
-  .chart { padding: 14px 10px; }
+  .chart { padding: 14px 10px; } .chart figcaption { gap: 6px 16px; } .chart .switch { width: 100%; } .chart .switch button { min-height: 40px; }
   .filters input { flex-basis: 100%; } .filters select { flex: 1 1 0; width: 0; min-width: 0; max-width: none; text-overflow: ellipsis; }
 }
 

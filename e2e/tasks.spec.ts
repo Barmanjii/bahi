@@ -235,6 +235,18 @@ test('the year opens on the last 12 months, and remembers another choice', async
   await expect(title).toHaveText(/^\d{4}$/)
 })
 
+test('the year graph can be bars, lines or what was left, and stays that way', async ({ page }) => {
+  await page.goto('/#/year')
+  const graph = page.getByRole('group', { name: 'Kind of graph' })
+  await expect(graph.getByRole('button', { name: 'Bars' })).toHaveAttribute('aria-pressed', 'true')
+  await graph.getByRole('button', { name: 'Lines' }).click()
+  await expect(page.locator('.chart .lines path')).toHaveCount(2)
+  await graph.getByRole('button', { name: 'Left over' }).click()
+  await expect(page.getByRole('img', { name: /^What was left for each month/ })).toBeVisible()
+  await page.reload()
+  await expect(graph.getByRole('button', { name: 'Left over' })).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('the year can run from April to March', async ({ page }) => {
   await open(page, 'year')
   await page.getByRole('button', { name: 'Apr to Mar' }).click()
