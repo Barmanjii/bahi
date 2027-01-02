@@ -171,6 +171,6 @@ export interface LoanLine {
 export interface Mapping { date: number; description: number; amount: number | null; debit: number | null; credit: number | null; account: number | null; category: number | null; flip: boolean }
 
 /** Someone with a login and books of their own. The owner can add and remove the others. */
-export interface Profile { id: string; name: string; login: string; owner: boolean }
-/** Whether this copy asks for a login, and who is signed in. */
-export interface SignedIn { on: boolean; me: Profile | null }
+export interface Profile { id: string; name: string; login: string; owner: boolean; email: string | null }
+/** Whether this copy asks for a login, whether it can email a code to sign in with, and who is signed in. */
+export interface SignedIn { on: boolean; codes: boolean; me: Profile | null }
