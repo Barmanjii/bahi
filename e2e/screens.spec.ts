@@ -33,3 +33,11 @@ test('a laptop screen shows what is next to pay in the menu, and wide pages use 
   await page.setViewportSize({ width: 1100, height: 500 })
   await expect(next).toBeHidden()
 })
+
+test('the count of what to check leaves the names in the phone menu on one line', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'Only phones have the bottom menu.')
+  await page.goto('/#/month')
+  await expect(page.locator('.spine li .count')).toBeVisible()
+  const tops = await page.locator('.spine li .brief').evaluateAll((all) => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
+})
