@@ -88,14 +88,36 @@ test('mails from banks are read once, and others are left alone', async () => {
     ...Array.from({ length: 45 }, (_, i) => message(`n${i}`, 'alerts@neem.bank.in', '<p>Our branch has moved.</p>')),
   ]
   const first = (await call('POST', 'gmail/read', {})).json
-  assert.deepEqual(first, { found: 1, left: 8, total: 48 })
-  assert.deepEqual((await call('POST', 'gmail/read', {})).json, { found: 0, left: 0, total: 48 })
+  assert.deepEqual(first, { found: 1, left: 8, total: 48, wait: 0 })
+  assert.deepEqual((await call('POST', 'gmail/read', {})).json, { found: 0, left: 0, total: 48, wait: 0 })
   const items = (await call('GET', 'inbox')).json
   assert.deepEqual(items.map((i: any) => [i.who, i.amount]), [['Dosa Corner', -10000]])
   await call('POST', 'inbox/skip', { ids: [items[0].id] })
   assert.equal((await call('POST', 'gmail/read', {})).json.found, 0)
   assert.equal((await call('GET', 'inbox')).json.length, 0)
   assert.ok(google.asked.some((a) => /\/messages\?from:\(bank\.in OR .+\) after:\d+$/.test(a)))
+})
+
+test('many mails are read at the pace Google allows, and a refusal only means a pause', async () => {
+  const { call, connect } = server()
+  await connect()
+  google.messages = Array.from({ length: 120 }, (_, i) => message(`n${i}`, 'alerts@neem.bank.in', spent(`SHOP ${i}`, 100 + i)))
+  const read = async () => (await call('POST', 'gmail/read', {})).json
+  assert.deepEqual([await read(), await read()].map((r) => [r.left, r.wait]), [[80, 0], [40, 0]])
+  const paused = await read()
+  assert.deepEqual([paused.found, paused.left], [10, 30])
+  assert.ok(paused.wait > 0 && paused.wait <= 60)
+  assert.equal((await read()).found, 0)
+  const later = Date.now() + 61_000
+  mock.method(Date, 'now', () => later)
+  mock.method(globalThis, 'setTimeout', (go: () => void) => { queueMicrotask(go); return 0 })
+  google.slow = 1000
+  const refused = await read()
+  assert.deepEqual([refused.left, refused.wait], [30, 60])
+  google.slow = 0
+  const end = await read()
+  assert.deepEqual([end.found, end.left, end.wait], [30, 0, 0])
+  assert.equal((await call('GET', 'inbox')).json.length, 120)
 })
 
 test('the PDF of a statement mail is fetched when asked for, and only from mails that were read', async () => {
