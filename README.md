@@ -32,7 +32,7 @@ Open <http://localhost:4321>.
 | --- | --- |
 | Month and year | Income, spending, loan repayments and investments. Category limits, and what is still to pay as one total for each type, such as SIPs or card bills, that opens to show its parts. Calendar or April to March years. |
 | Transactions | Listed by day with our own icon for each and what the day cost. Manual entry and CSV and PDF statement import with duplicate detection. Search, filters, and category rules per merchant. |
-| Inbox | Finds payments and bills in your bank's mails, from Gmail or pasted, and in SMS messages you paste, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, marks a card bill as paid when its exact amount goes out, and spots payments that a statement already brought. |
+| Bank mails | Finds payments and bills in your bank's mails, from Gmail or pasted, and in SMS messages you paste, and lets you check it before it is added. Matches cards by their last four digits, suggests a category, marks a card bill as paid when its exact amount goes out, and spots payments that a statement already brought. |
 | Cards | A page for each card: bills month by month, what each was spent on, part payments, spending since the last bill, limit used. Yearly fee and how much more to spend to skip it, rewards, good and bad points, and a side by side comparison. |
 | Repeating charges | Add rent, SIPs and bills before they are due, and they are marked as paid when a statement brings them. Others are found from transactions and sorted into subscriptions, bills and SIPs, with frequency, account and price changes. Groups can be renamed, and you can make your own. |
 | Spend less | Subscriptions, habits and fees that could go, each with what it would keep in a year. Six month trends by category, the dearest days of the week and where the money goes. |
@@ -76,12 +76,12 @@ The computer has to be on. Connect Gmail on the computer itself, because Google 
 
 ## Connecting Gmail
 
-Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that your banks send, and lists them for you to add or skip.
+Open **Settings > Bank mails > Connect Gmail**. Bahi then reads payment alerts and bills that your banks send, and lists them on top of Transactions for you to add or skip.
 
 - Connect as many Gmail accounts as you like. Each is read and disconnected on its own, and a payment that two of them tell of is counted once.
 - It asks Google for read only access and fetches mails from bank and card company addresses only. `server/mail.ts` has the list.
 - New mails are looked for every five minutes while Bahi is open, and when it opens.
-- Everything waits in the Inbox until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book. A mail that Google cannot tie to the bank still waits.
+- Everything waits on top of Transactions until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book. A mail that Google cannot tie to the bank still waits.
 - Only payments that your bank mails about can be found. Load the statement at the end of the month for the rest. What a mail already brought is not added twice. The same payment told by both a mail and an SMS is one entry, matched by its UPI reference, or by account, amount and day when there is none.
 - Mails go straight from Google to your computer. Bahi keeps the payment or bill it found with the mail's sender and subject, not the mail itself.
 - Each copy of Bahi needs a Google key once. The dialog has the steps, and takes the file that Google lets you download. It is kept in `google.json` in the data folder. After that, everyone who uses this copy connects with one button.
@@ -89,7 +89,7 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 - The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
 - The [privacy policy](https://barmanjii.github.io/bahi/privacy.html) says what is read and kept. Update `web/public/privacy.html` when that changes.
 
-Alerts are read by wording, so some banks or mail types may not be recognised yet. A statement attached as a PDF can be opened from the Inbox with **Open its PDF**. Bahi fetches it from Gmail at that moment and does not keep the file.
+Alerts are read by wording, so some banks or mail types may not be recognised yet. A statement attached as a PDF can be opened there with **Open its PDF**. Bahi fetches it from Gmail at that moment and does not keep the file.
 
 ## Importing statements
 

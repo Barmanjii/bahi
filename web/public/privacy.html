@@ -24,7 +24,7 @@
     <p>Connecting Gmail is optional. Bahi asks Google for read only access (<code>gmail.readonly</code>). It cannot send, change or delete mail with it.</p>
     <ul>
       <li>Google's permission covers the whole mailbox. Bahi searches only for mails from a fixed list of bank and card company addresses, which is <a href="https://github.com/Barmanjii/bahi/blob/main/server/mail.ts">public in its code</a>.</li>
-      <li>It reads those mails to find payments and bills, and lists them for you in the Inbox.</li>
+      <li>It reads those mails to find payments and bills, and lists them for you on top of your transactions.</li>
       <li>A PDF attached to such a mail is fetched only when you open it.</li>
     </ul>
 
@@ -42,7 +42,7 @@
 
     <h2>How to stop it and delete your data</h2>
     <ul>
-      <li><strong>Disconnect</strong> in the Inbox deletes the token and asks Google to end the access. You can also end it in <a href="https://myaccount.google.com/permissions">your Google account</a>.</li>
+      <li><strong>Disconnect</strong> in the Settings deletes the token and asks Google to end the access. You can also end it in <a href="https://myaccount.google.com/permissions">your Google account</a>.</li>
       <li>Payments and bills that were already found stay in the book until you delete them or the book.</li>
       <li>Deleting Bahi's data folder removes everything. Copies and backups that you made are yours to delete.</li>
     </ul>

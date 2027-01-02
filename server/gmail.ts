@@ -86,8 +86,8 @@ export function startConnect(db: DatabaseSync, host: string, days: number): stri
 export async function finishConnect(state: string, code: string | undefined): Promise<string> {
   const s = started.get(state)
   started.delete(state)
-  if (!s || s.until < Date.now()) return '/#/inbox?mail=late'
-  const page = (mail: string) => `${s.back}/#/inbox?mail=${mail}`
+  if (!s || s.until < Date.now()) return '/#/settings?mail=late'
+  const page = (mail: string) => `${s.back}/#/settings?mail=${mail}`
   if (!code) return page('refused')
   try {
     const answer = await ask('https://oauth2.googleapis.com/token', form({

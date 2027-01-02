@@ -323,7 +323,7 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
     await page.getByLabel("What the bank sent").fill(text)
     await dialog(page).getByRole('button', { name: 'Read it' }).click()
   }
-  await page.goto('/#/inbox')
+  await page.goto('/#/transactions')
   await paste('Hello there.')
   await expect(dialog(page)).toContainText('No new payment or bill was found')
   await page.keyboard.press('Escape')
@@ -348,11 +348,11 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
 })
 
 test('the demo explains Gmail without connecting it', async ({ page }) => {
-  await page.goto('/#/inbox')
+  await page.goto('/#/settings')
   await page.getByRole('button', { name: 'Connect Gmail' }).click()
   await expect(dialog(page)).toContainText('Reading only')
   await expect(dialog(page)).toContainText('In your own copy of Bahi')
-  await expect(dialog(page).getByRole('button', { name: 'Go to Google' })).toHaveCount(0)
+  await expect(dialog(page).getByRole('button', { name: 'Continue with Google' })).toHaveCount(0)
 })
 
 test('picking what to cut adds up what a year would keep', async ({ page }) => {
@@ -452,7 +452,7 @@ test('several mailboxes are listed, each read by itself, with a way to add one m
   const boxes = ['asha@example.com', 'asha.cards@example.com', 'home.bills@example.com'].map((email, i) => ({ email, readAt: i ? Date.now() : null, ended: i === 2 })), read: string[] = []
   await page.route('**/api/book/*/setup', async (r) => { const answer = await r.fetch(); await r.fulfill({ response: answer, json: { ...await answer.json(), mail: { boxes, auto: false, hasKey: true } } }) })
   await page.route('**/gmail/read', (r) => { read.push(r.request().postDataJSON().email); return r.fulfill({ json: { found: 0, left: 0, total: 0, wait: 0 } }) })
-  await page.goto('/#/inbox')
+  await page.goto('/#/settings')
   const list = page.getByRole('region', { name: 'Gmail' })
   await expect(list.getByRole('listitem')).toHaveCount(3)
   await expect.poll(() => read).toEqual([boxes[0].email])
@@ -463,4 +463,24 @@ test('several mailboxes are listed, each read by itself, with a way to add one m
   await page.screenshot({ path: info.outputPath('mailboxes.png') })
   await list.getByRole('button', { name: 'Add another Gmail' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('what the mails bring waits on top of the entries, and Gmail is offered until the person says no', async ({ page }) => {
+  await page.goto('/#/inbox')
+  const check = page.getByRole('region', { name: 'To check' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await expect(check.getByRole('heading', { level: 2 })).toHaveText(/^\d+ to check$/)
+  await expect(page.locator('.entries li').first()).toBeVisible()
+  await check.getByRole('button', { name: 'Hide' }).click()
+  await expect(page.locator('.inbox')).toHaveCount(0)
+  await page.reload()
+  await check.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(page.locator('.inbox').first()).toBeVisible()
+  await page.goto('/#/month')
+  const offer = page.getByText("Let your bank's mails fill this in")
+  await expect(offer).toBeVisible()
+  await page.getByRole('button', { name: 'No thanks' }).click()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(offer).toHaveCount(0)
 })

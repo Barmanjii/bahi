@@ -1,18 +1,18 @@
-import { useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { iconFor } from '../../shared/icons.ts'
 import type { InboxItem, MailBox, Mailboxes } from '../../shared/types.ts'
 import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { WhoContext } from './login.tsx'
-import { api, day, inside, request, useData } from './lib.ts'
-import type { Route } from './lib.ts'
-import { CategoryOptions, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, str, useLedger, useSaving } from './ui.tsx'
+import { api, currentBook, day, inside, request, useData } from './lib.ts'
+import { CategoryOptions, Choice, Dialog, Field, Form, Money, Problem, str, useLedger, useSaving } from './ui.tsx'
 
 /** Puts the text of mails or SMS messages into the inbox, for people who would rather not connect their mail. */
-function PasteMail() {
+export function PasteMail() {
   return (
     <Dialog title="Paste a message">
-      <Form action="Read it" done="Found. Check it in the inbox" save={(f) => api('inbox', 'POST', { text: str(f, 'text') })}>
+      <Form action="Read it" done="Found. Check it on top of your entries" save={(f) => api('inbox', 'POST', { text: str(f, 'text') })}>
         <Field label="What the bank sent" hint="One mail, or any number of SMS messages. Only the payments and bills found in them are kept." wide><textarea name="text" rows={8} required maxLength={20000} data-first /></Field>
       </Form>
     </Dialog>
@@ -61,7 +61,7 @@ function ConnectGmail() {
     <Dialog title="Connect Gmail"><Promises /><p className="hint">This is the demo, so its inbox has made up mails. In your own copy of Bahi, this is where you sign in to Google.</p></Dialog>
   )
   if (again || !setup.mail.hasKey) return (
-    <Dialog title="Set up Google once">{mayKey ? <GoogleKey saved={() => setAgain(false)} /> : <p>The owner of this Bahi has to set up Google first, under Inbox. After that, you connect your own Gmail with one button.</p>}</Dialog>
+    <Dialog title="Set up Google once">{mayKey ? <GoogleKey saved={() => setAgain(false)} /> : <p>The owner of this Bahi has to set up Google first, under Settings. After that, you connect your own Gmail with one button.</p>}</Dialog>
   )
   return (
     <Dialog title="Connect Gmail">
@@ -89,7 +89,9 @@ interface Step { found: number; left: number; total: number; wait: number }
 /** Reads every waiting mail of one mailbox a few at a time, and says how far it is after each step. Gives how many payments and bills were new. */
 async function readAll(email: string, step: (s: Step) => void) {
   let all = 0, before = Infinity, stuck = 0
-  for (let left = 1; left > 0;) {
+  const book = currentBook()
+  // Another book has mailboxes of its own.
+  for (let left = 1; left > 0 && currentBook() === book;) {
     const s = await api<Step>('gmail/read', 'POST', { email })
     all += s.found
     left = s.left
@@ -106,17 +108,35 @@ async function readAll(email: string, step: (s: Step) => void) {
 const EVERY = 5 * 60_000
 const isStale = (mail: MailBox) => !mail.ended && (!mail.readAt || Date.now() - mail.readAt > EVERY)
 
-/** Reads new mails quietly while the app is open. On the inbox the first read is done in view. */
-export function useMailAtStart(mail: Mailboxes | undefined, elsewhere: boolean, changed: () => void) {
-  const known = mail !== undefined
-  const quietly = (boxes: MailBox[]) => { for (const b of boxes) readAll(b.email, (s) => { if (s.found) changed() }).catch(() => {}) }
-  useEffect(() => { if (mail && elsewhere) quietly(mail.boxes.filter(isStale)) }, [known])
-  const boxes = mail?.boxes.filter((b) => !b.ended) ?? [], names = boxes.map((b) => b.email).join()
+interface Reading { /** What is being read now, by mailbox. */ progress: Record<string, string>; errors: Record<string, string>; read: (email: string) => Promise<number> }
+/** The reading of mails, which goes on while the person moves between pages. */
+export const MailContext = createContext<Reading>(null!)
+
+/** Reads new mails by itself while the app is open, one reader for each mailbox. */
+export function useMail(mail: Mailboxes | undefined, changed: () => void): Reading {
+  const [progress, setProgress] = useState<Record<string, string>>({}), [errors, setErrors] = useState<Record<string, string>>({})
+  const busy = useRef(new Map<string, Promise<number>>())
+  const read = useCallback((email: string) => {
+    const already = busy.current.get(email)
+    if (already) return already
+    const set = (to: typeof setProgress, text?: string) => to(({ [email]: _, ...rest }) => (text ? { ...rest, [email]: text } : rest))
+    set(setErrors); set(setProgress, 'Looking for mails')
+    const work = readAll(email, (s) => {
+      // Google allows about 90 mails a minute.
+      if (s.left) set(setProgress, s.total ? `Read ${s.total - s.left} of ${s.total} mails${s.left > 90 ? `, about ${Math.ceil(s.left / 90)} min left` : ''}` : 'Google asked to slow down. Going on in a minute')
+      if (s.found) changed()
+    }).catch((reason: Error) => { set(setErrors, reason.message); return 0 }).finally(() => { busy.current.delete(email); set(setProgress); changed() })
+    busy.current.set(email, work)
+    return work
+  }, [changed])
+  const names = mail?.boxes.filter((b) => !b.ended).map((b) => b.email).join('\n') ?? ''
+  useEffect(() => { for (const b of mail?.boxes ?? []) if (isStale(b)) void read(b.email) }, [names])
   useEffect(() => {
     if (!names) return
-    const timer = setInterval(() => { if (!document.hidden) quietly(boxes) }, EVERY)
+    const timer = setInterval(() => { if (!document.hidden) for (const email of names.split('\n')) void read(email) }, EVERY)
     return () => clearInterval(timer)
-  }, [names])
+  }, [names, read])
+  return useMemo(() => ({ progress, errors, read }), [progress, errors, read])
 }
 
 const CAME_BACK: Record<string, string> = {
@@ -124,27 +144,11 @@ const CAME_BACK: Record<string, string> = {
   late: 'That sign-in took too long or was already used. Try again.', failed: 'Google did not accept the sign-in. Try again. If it fails again, the key may have been deleted at Google: press Connect Gmail, then Change the key.',
 }
 
-/** One connected mailbox. It reads new mails by itself when the last time was a while ago. */
+/** One connected mailbox. */
 function Mailbox({ box }: { box: MailBox }) {
-  const { open, changed, say } = useLedger()
+  const { open, say } = useLedger(), mail = useContext(MailContext)
   const act = useAct()
-  const [progress, setProgress] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const read = async () => {
-    setError(null)
-    setProgress('Looking for mails')
-    try {
-      const found = await readAll(box.email, (s) => {
-        // Google allows about 90 mails a minute.
-        if (s.left) setProgress(s.total ? `Read ${s.total - s.left} of ${s.total} mails${s.left > 90 ? `, about ${Math.ceil(s.left / 90)} min left` : ''}` : 'Google asked to slow down. Going on in a minute')
-        if (s.found) changed()
-      })
-      say(found ? `${found} new from your mail` : 'Nothing new in your mail')
-    } catch (reason) { setError((reason as Error).message) }
-    setProgress(null)
-    changed()
-  }
-  useEffect(() => { if (isStale(box)) void read() }, [])
+  const progress = mail.progress[box.email], error = mail.errors[box.email]
   const last = box.ended ? 'Google has ended the connection' : box.readAt ? `Read ${new Date(box.readAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Not read yet'
   return (
     <li>
@@ -152,45 +156,62 @@ function Mailbox({ box }: { box: MailBox }) {
       <p><b>{box.email}</b><small role="status">{progress ?? last}</small></p>
       <div className="head-tools">
         <button aria-label={`Disconnect ${box.email}`} onClick={async () => { const { told } = await api<{ told: boolean }>('gmail', 'DELETE', { email: box.email }); await act(async () => {}, told ? 'Gmail disconnected' : 'Disconnected here. Google could not be told, so remove Bahi in your Google account too') }}>Disconnect</button>
-        {box.ended ? <button className="primary" onClick={() => open(<ConnectGmail />)}>Connect again</button> : <button disabled={progress !== null} onClick={read}>Read now</button>}
+        {box.ended ? <button className="primary" onClick={() => open(<ConnectGmail />)}>Connect again</button> : <button disabled={progress !== undefined} onClick={async () => { const found = await mail.read(box.email); say(found ? `${found} new from your mail` : 'Nothing new in your mail') }}>Read now</button>}
       </div>
       {error && <Problem text={error} />}
     </li>
   )
 }
 
-/** Every connected mailbox, and the way to connect one more. */
-function MailboxList({ cameBack }: { cameBack: string | null }) {
-  const { setup: { mail }, open } = useLedger()
+/** Every connected mailbox, and the way to connect one more, in the settings. */
+export function MailSettings({ cameBack }: { cameBack: string | null }) {
+  const { setup: { mail, waiting }, open } = useLedger()
   const act = useAct()
   const [error] = useState(cameBack && CAME_BACK[cameBack])
-  useEffect(() => { if (cameBack) history.replaceState(null, '', '#/inbox') }, [cameBack])
+  useEffect(() => { if (cameBack) history.replaceState(null, '', '#/settings') }, [cameBack])
   const none = mail.boxes.length === 0
   return (
-    <section className="mailbox" aria-label="Gmail">
-      <ul>
-        {/* A box that is connected again starts over, so its key changes with its state. */}
-        {mail.boxes.map((b) => <Mailbox key={`${b.email} ${b.ended}`} box={b} />)}
-        {none && <li><Sticker icon="mail" /><p><b>Let your bank's mails fill this in</b><small>Connect Gmail and payments and bills arrive here by themselves.</small></p><div className="head-tools"><button className="primary" onClick={() => open(<ConnectGmail />)}>Connect Gmail</button></div></li>}
-      </ul>
-      {!none && <div className="mailbox-foot">
-        <label className="check auto"><input type="checkbox" checked={mail.auto} onChange={(e) => act(() => api('gmail/auto', 'PUT', { auto: e.target.checked }), e.target.checked ? 'New payments go in by themselves' : 'New payments wait for you here')} /> Add payments and bills by themselves when the card or account is known</label>
-        <button onClick={() => open(<ConnectGmail />)}>Add another Gmail</button>
-      </div>}
+    <section className="block paper mailbox" aria-label="Gmail">
+      <header className="block-head"><h2>Bank mails</h2><button className={none ? 'primary' : undefined} onClick={() => open(<ConnectGmail />)}>{none ? 'Connect Gmail' : 'Add another Gmail'}</button></header>
+      {none ? <p className="hint">Payments and bills that your bank mails you about come in by themselves. Connect as many Gmail accounts as you like.</p> : <>
+        <ul>{mail.boxes.map((b) => <Mailbox key={b.email} box={b} />)}</ul>
+        <label className="check auto"><input type="checkbox" checked={mail.auto} onChange={(e) => act(() => api('gmail/auto', 'PUT', { auto: e.target.checked }), e.target.checked ? 'New payments go in by themselves' : 'New payments wait for you under Transactions')} /> Add payments and bills by themselves when the card or account is known</label>
+        <p className="hint">{waiting ? <a href="#/transactions">{waiting} to check under Transactions</a> : 'What needs a look is listed on top of Transactions.'}</p>
+      </>}
       {error && <Problem text={error} />}
     </section>
   )
 }
 
-/** Payments and bills found in mails, waiting for a yes or a no. */
-export function InboxPage({ route }: { route: Route }) {
-  const { setup, version, open } = useLedger()
+/** Offers to connect Gmail while nothing is connected, until the person says no. */
+export function MailOffer() {
+  const { setup, book, open } = useLedger(), key = `no-mail ${book.id}`
+  const [no, setNo] = useState(() => localStorage.getItem(key) !== null)
+  if (no || setup.mail.boxes.length) return null
+  return (
+    <aside className="mail-offer paper"><Sticker icon="mail" /><p><b>Let your bank's mails fill this in</b><small>Connect Gmail and payments and bills come in by themselves.</small></p>
+      <div className="head-tools"><button onClick={() => { localStorage.setItem(key, ''); setNo(true) }}>No thanks</button><button className="primary" onClick={() => open(<ConnectGmail />)}>Connect Gmail</button></div></aside>
+  )
+}
+
+const SHOWN = 4
+/** A list that shows its first few rows until asked for the rest. */
+function Rows({ children }: { children: ReactNode[] }) {
+  const [all, setAll] = useState(false)
+  return <><ul>{all ? children : children.slice(0, SHOWN)}</ul>{!all && children.length > SHOWN && <p className="rest"><button onClick={() => setAll(true)}>Show {children.length - SHOWN} more</button></p>}</>
+}
+
+/** Payments and bills found in mails, waiting for a yes or a no on top of the entries. */
+export function ToCheck() {
+  const { setup, version, open } = useLedger(), { progress } = useContext(MailContext)
+  const [hidden, setHidden] = useState(() => localStorage.getItem('to-check') === 'hidden')
   const act = useAct()
   const { data, error } = useData<InboxItem[]>('inbox', version)
   const [picked, setPicked] = useState<Record<number, number | null>>({})
   const [going, setGoing] = useState<ReadonlySet<number>>(new Set())
   if (error) return <Problem text={error} />
-  if (!data) return null
+  const reading = Object.entries(progress).map(([email, text]) => <p key={email} className="reading" role="status">{email}: {text}</p>)
+  if (!data?.length) return reading.length ? <div className="to-check">{reading}</div> : null
   const categoryOf = (i: InboxItem) => (i.id in picked ? picked[i.id] : i.categoryId)
   const leave = async (items: InboxItem[], work: () => Promise<unknown>, done: string) => {
     setGoing(new Set(items.map((i) => i.id)))
@@ -206,7 +227,7 @@ export function InboxPage({ route }: { route: Route }) {
   const unknown = [...Map.groupBy(found.filter((i) => i.accountId === null), (i) => i.last4 ?? '')], unread = data.filter((i) => i.kind === 'unread')
   const accounts = [...Map.groupBy(fresh, (i) => i.accountId!)]
   const nameOf = (id: number) => setup.accounts.find((a) => a.id === id)?.name ?? ''
-  const row = (i: InboxItem, actions: React.ReactNode) => {
+  const row = (i: InboxItem, actions: ReactNode) => {
     const category = setup.categories.find((c) => c.id === categoryOf(i)), bill = i.kind === 'bill'
     const who = bill ? 'Card bill' : i.who!
     return (
@@ -220,41 +241,45 @@ export function InboxPage({ route }: { route: Route }) {
   }
   const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}>Open its PDF</button>
   return (
-    <>
-      <PageHead title="Inbox" tools={<div className="head-tools"><button onClick={() => open(<PasteMail />)}>Paste a message</button>{fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}</div>} />
-      <MailboxList cameBack={route.params.get('mail')} />
-      {data.length === 0 && <Empty title="All caught up"><p>Payments and bills found in your bank's mails wait here until you add them.</p></Empty>}
+    <section className="to-check" aria-label="To check">
+      <header><h2>{data.length} to check</h2><div className="head-tools">
+        <button aria-expanded={!hidden} onClick={() => { localStorage.setItem('to-check', hidden ? '' : 'hidden'); setHidden(!hidden) }}>{hidden ? 'Show' : 'Hide'}</button>
+        {fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}
+      </div></header>
+      {reading}
+      {!hidden && <div className="check-groups">
       {accounts.map(([id, items]) => (
-        <section key={id} className="sheet inbox">
-          <h2>{nameOf(id)}</h2>
-          <ul>{items.map((i) => row(i, <>
+        <section key={id} className="sheet inbox known">
+          <h3>{nameOf(id)}</h3>
+          <Rows>{items.map((i) => row(i, <>
             {i.kind === 'entry' && <select aria-label={`Category for ${i.who}`} value={categoryOf(i) ?? ''} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value ? Number(e.target.value) : null })}><CategoryOptions blank="Not sorted yet" /></select>}
             {openPdf(i)}<button onClick={() => skip([i])}>Skip</button><button className="primary" onClick={() => add([i])}>Add</button>
-          </>))}</ul>
+          </>))}</Rows>
         </section>
       ))}
       {unknown.map(([last4, items]) => (
         <section key={last4} className="sheet inbox">
-          <h2>{last4 ? `Ending ${last4}, not in your book yet` : 'No card or account named'}</h2>
+          <h3>{last4 ? `Ending ${last4}, not in your book yet` : 'No card or account named'}</h3>
           {last4 && <div className="which"><label>Which one is it? <select value="" onChange={(e) => act(() => api('inbox/account', 'POST', { last4, accountId: Number(e.target.value) }), 'Remembered for the next mails too')}>
             <option value="">Choose</option>{setup.accounts.filter((a) => !a.closed && a.kind !== 'cash').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <button onClick={() => open(<EditAccount start="card" last4={last4} />)}>Add a new card</button></div>}
-          <ul>{items.map((i) => row(i, <button onClick={() => skip([i])}>Skip</button>))}</ul>
+          <Rows>{items.map((i) => row(i, <button onClick={() => skip([i])}>Skip</button>))}</Rows>
         </section>
       ))}
       {same.length > 0 && (
         <section className="sheet inbox">
-          <h2><span>Already in your book</span><button onClick={() => add(same)}>Clear {same.length === 1 ? 'it' : `all ${same.length}`}</button></h2>
-          <ul>{same.map((i) => row(i, <button onClick={() => add([i], true)}>Add anyway</button>))}</ul>
+          <h3><span>Already in your book</span><button onClick={() => add(same)}>Clear {same.length === 1 ? 'it' : `all ${same.length}`}</button></h3>
+          <Rows>{same.map((i) => row(i, <button onClick={() => add([i], true)}>Add anyway</button>))}</Rows>
         </section>
       )}
       {unread.length > 0 && (
         <section className="sheet inbox">
-          <h2><span>Could not read</span><button onClick={() => skip(unread)}>Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h2>
+          <h3><span>Could not read</span><button onClick={() => skip(unread)}>Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h3>
           <p className="hint">These are about money, but nothing could be taken from their text. Open the attached statement here, or add what matters by hand.</p>
-          <ul>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</ul>
+          <Rows>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</Rows>
         </section>
       )}
-    </>
+      </div>}
+    </section>
   )
 }
