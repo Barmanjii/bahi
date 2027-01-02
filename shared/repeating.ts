@@ -1,12 +1,14 @@
 import { daysBetween } from './dates.ts'
-import type { AppRow, CategoryKind, Planned } from './types.ts'
+import type { AppRow, CategoryKind, DueGroup, Planned } from './types.ts'
 
 /** The groups of repeating charges: apps and memberships, bills you live by, and money put away. */
 export const GROUPS = { subscription: 'Subscription', bill: 'Bill', sip: 'SIP' } as const
 export type Group = keyof typeof GROUPS
+/** What each built-in group is called until a person renames it. Card bills, loans and insurance are only on the month page. */
+export const TITLES: Record<DueGroup, string> = { card: 'Card bills', loan: 'Loans', sip: 'SIPs', bill: 'Rent and bills', subscription: 'Subscriptions', policy: 'Insurance' }
 
 const APPS = /\b(?:netflix|spotify|hotstar|jiohotstar|youtube|prime|google|apple|icloud|chatgpt|openai|claude|github|audible|kindle|notion|canva|adobe|microsoft|linkedin|swiggy|zomato|gym|cult|fitness|club|membership|subscription)/i
-const SIPS = /\b(?:sip|mutual|fund|zerodha|groww|kuvera|ppf|nps)\b/i
+const SIPS = /\b(?:sip|mutual|fund|savings?|investments?|zerodha|groww|kuvera|ppf|nps)\b/i
 
 /** A first guess at the group of a repeating charge. A person can move it to another. */
 export function guessGroup(merchant: string, category: string | null, kind: CategoryKind | null): Group {

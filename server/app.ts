@@ -7,7 +7,8 @@ import { emiFor } from '../shared/loan.ts'
 import { MONTHS } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { LoanLine, Mapping, PolicyEvery } from '../shared/types.ts'
-import { GROUPS } from '../shared/repeating.ts'
+import { GROUPS, guessGroup } from '../shared/repeating.ts'
+import type { Group } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
@@ -61,10 +62,28 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
 
   app.get('/api/setup', (c) => c.json(views.setup(db, demo)))
   app.get('/api/apps', (c) => c.json(views.apps(db)))
+  /** The kind and own name of the group that was asked for. A built-in one has no own name, and blank picks one from the payment's name. */
+  const groupOf = (b: Body, name: string, before?: Group): [Group, string | null] => {
+    const asked = maybe(b, 'group', () => read.text(b, 'group', 'The group', 40)), names = views.groupNames(db), same = (x: string) => x.toLowerCase() === asked?.toLowerCase()
+    const kinds = Object.keys(GROUPS) as Group[], kind = kinds.find((k) => same(names[k])) ?? kinds.find((k) => same(k) || same(GROUPS[k]))
+    if (!asked || kind) return [kind ?? guessGroup(name, null, null), null]
+    return [before ?? guessGroup(`${name} ${asked}`, null, null), views.groups(db).find(same) ?? asked]
+  }
+  app.put('/api/groups', async (c) => {
+    const b = await readBody(c), from = read.text(b, 'from', 'The group'), to = read.text(b, 'to', 'A name', 40), names = views.groupNames(db)
+    const all = new Set([...Object.values(names), ...views.groups(db)])
+    if (!all.has(from)) throw bad('That group is no longer there. Reload the page.')
+    if ([...all].some((n) => n !== from && n.toLowerCase() === to.toLowerCase())) throw bad('There is already a group with that name.')
+    atomically(db, () => {
+      for (const [kind, name] of Object.entries(names)) if (name === from) db.prepare('INSERT INTO group_names (kind, name) VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET name = excluded.name').run(kind, to)
+      for (const table of ['planned', 'repeating']) db.prepare(`UPDATE ${table} SET label = ? WHERE label = ?`).run(to, from)
+    })
+    return c.json({ ok: true })
+  })
   app.put('/api/repeating', async (c) => {
-    const b = await readBody(c)
-    db.prepare('INSERT INTO repeating (merchant, kind) VALUES (?, ?) ON CONFLICT(merchant) DO UPDATE SET kind = excluded.kind')
-      .run(read.text(b, 'merchant', 'The charge'), read.oneOf(b, 'group', Object.keys(GROUPS), 'The group'))
+    const b = await readBody(c), merchant = read.text(b, 'merchant', 'The charge'), found = views.apps(db).find((a) => a.merchant === merchant)
+    db.prepare('INSERT INTO repeating (merchant, kind, label) VALUES (?, ?, ?) ON CONFLICT(merchant) DO UPDATE SET kind = excluded.kind, label = excluded.label')
+      .run(merchant, ...groupOf(b, merchant, found?.group))
     return c.json({ ok: true })
   })
   app.get('/api/month/:month', (c) => {
@@ -293,15 +312,15 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.delete('/api/policies/:id', (c) => { run('DELETE FROM policies WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
 
-  const plannedFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'group', Object.keys(GROUPS), 'What it is'), read.positive(b, 'amount', 'The amount'),
+  const plannedFields = (b: Body, before?: Group) => [read.text(b, 'name', 'A name', 60), ...groupOf(b, read.text(b, 'name', 'A name', 60), before), read.positive(b, 'amount', 'The amount'),
     read.oneOf(b, 'every', Object.keys(MONTHS), 'How often it is paid'), maybe(b, 'dueOn', () => read.date(b, 'dueOn', 'The next payment')), maybe(b, 'endsOn', () => read.date(b, 'endsOn', 'The last day')),
     maybe(b, 'accountId', () => read.id(b, 'accountId', 'an account')), maybe(b, 'note', () => read.text(b, 'note', 'The note', 500))] as const
   app.post('/api/planned', async (c) => {
-    db.prepare('INSERT INTO planned (name, kind, amount, every, due_on, ends_on, account_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(...plannedFields(await readBody(c)))
+    db.prepare('INSERT INTO planned (name, kind, label, amount, every, due_on, ends_on, account_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(...plannedFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/planned/:id', async (c) => {
-    run('UPDATE planned SET name = ?, kind = ?, amount = ?, every = ?, due_on = ?, ends_on = ?, account_id = ?, note = ? WHERE id = ?', ...plannedFields(await readBody(c)), idOf(c))
+    run('UPDATE planned SET name = ?, kind = ?, label = ?, amount = ?, every = ?, due_on = ?, ends_on = ?, account_id = ?, note = ? WHERE id = ?', ...plannedFields(await readBody(c), views.planned(db).find((p) => p.id === idOf(c))?.group), idOf(c))
     return c.json({ ok: true })
   })
   // `dueOn` says which payment was made, so a second click changes nothing.
@@ -314,9 +333,9 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.delete('/api/planned/:id', (c) => { run('DELETE FROM planned WHERE id = ?', idOf(c)); return c.json({ ok: true }) })
   // Rent or a SIP that was added as insurance, because there was no other place for it.
   app.post('/api/policies/:id/move', async (c) => {
-    const group = read.oneOf(await readBody(c), 'group', Object.keys(GROUPS), 'What it is')
+    const b = await readBody(c), group = groupOf(b, String(db.prepare('SELECT name FROM policies WHERE id = ?').get(idOf(c))?.name ?? ''))
     atomically(db, () => {
-      db.prepare('INSERT INTO planned (name, kind, amount, every, due_on, ends_on, account_id, note) SELECT name, ?, premium, every, due_on, ends_on, account_id, note FROM policies WHERE id = ?').run(group, idOf(c))
+      db.prepare('INSERT INTO planned (name, kind, label, amount, every, due_on, ends_on, account_id, note) SELECT name, ?, ?, premium, every, due_on, ends_on, account_id, note FROM policies WHERE id = ?').run(...group, idOf(c))
       run('DELETE FROM policies WHERE id = ?', idOf(c))
     })
     return c.json({ ok: true })

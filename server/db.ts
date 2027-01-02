@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS card_points (
   side TEXT NOT NULL CHECK (side IN ('good','bad')), text TEXT NOT NULL, per_year INTEGER);
 CREATE TABLE IF NOT EXISTS card_uses (
   id INTEGER PRIMARY KEY, point_id INTEGER NOT NULL REFERENCES card_points(id) ON DELETE CASCADE, date TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS repeating (merchant TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('subscription','bill','sip')));
+CREATE TABLE IF NOT EXISTS repeating (merchant TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('subscription','bill','sip')), label TEXT);
+CREATE TABLE IF NOT EXISTS group_names (kind TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS policies (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('vehicle','health','life','other')),
   name TEXT NOT NULL, covers TEXT, insurer TEXT, number TEXT, helpline TEXT, note TEXT, cover INTEGER,
@@ -55,7 +56,7 @@ CREATE TABLE IF NOT EXISTS policies (
 CREATE TABLE IF NOT EXISTS planned (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('subscription','bill','sip')), amount INTEGER NOT NULL,
   every TEXT NOT NULL CHECK (every IN ('month','quarter','half','year','once')), due_on TEXT, ends_on TEXT,
-  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL, note TEXT);
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL, note TEXT, label TEXT);
 CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY, mail_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('entry','bill','unread')),
   state TEXT NOT NULL CHECK (state IN ('new','added','skipped')), sender TEXT NOT NULL, subject TEXT NOT NULL, received_on TEXT NOT NULL,
@@ -64,7 +65,7 @@ CREATE TABLE IF NOT EXISTS inbox (
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
-export const TABLES = ['inbox', 'planned', 'repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
+export const TABLES = ['inbox', 'group_names', 'planned', 'repeating', 'policies', 'card_uses', 'card_points', 'card_terms', 'loan_payments', 'loans', 'bills', 'rules', 'transactions', 'imports', 'categories', 'accounts'] as const
 
 /** Every template needs these, or card bills, transfers and what is paid off in instalments would be counted as spending. */
 const ALWAYS: Record<string, CategoryKind> = { 'Card bills': 'moved', 'Own transfers': 'moved', 'Bought on EMI': 'moved' }
@@ -95,10 +96,10 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 10
+export const VERSION = 11
 
 /** Tables that older backups do not have, with the version that brought them. */
-export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7, planned: 9 }
+export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7, planned: 9, group_names: 11 }
 
 /** Columns that older files do not have yet. None can be NOT NULL, because older backups leave them out. */
 const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
@@ -106,6 +107,8 @@ const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
   loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
   policies: ['whose TEXT', 'nominee TEXT'],
   inbox: ['proven INTEGER'],
+  planned: ['label TEXT'],
+  repeating: ['label TEXT'],
 }
 
 /** Opens a book, creating it with a template's categories when it is new. */

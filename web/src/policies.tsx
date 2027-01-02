@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { daysBetween } from '../../shared/dates.ts'
 import { aYear, premiumsAhead } from '../../shared/policies.ts'
-import { GROUPS } from '../../shared/repeating.ts'
 import type { Policy, Whose } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
+import { GroupPicker } from './groups.tsx'
 import { api, day, go, monthName, monthShort, rupees, short } from './lib.ts'
 import type { Route } from './lib.ts'
 import { AccountSelect, AmountInput, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, idIn, money, str, useLedger } from './ui.tsx'
@@ -123,8 +123,8 @@ function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Wh
       {p && (
         <div className="merge">
           <label htmlFor="move">Not insurance? Move it to your repeating charges</label>
-          <select id="move" value={into} onChange={(e) => setInto(e.target.value)}><option value="">Choose what it is</option>{Object.entries(GROUPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          <button disabled={!into} onClick={async () => { if (await act(() => api(`policies/${p.id}/move`, 'POST', { group: into }), `${p.name} moved`)) close() }}>Move</button>
+          <GroupPicker id="move" value={into} pick={setInto} blank="Choose a group" />
+          <button disabled={!into.trim()} onClick={async () => { if (await act(() => api(`policies/${p.id}/move`, 'POST', { group: into }), `${p.name} moved`)) close() }}>Move</button>
         </div>
       )}
     </Dialog>
