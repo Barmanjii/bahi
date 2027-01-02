@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { PLAIN_LOOK } from '../shared/look.ts'
+import { buildHouse, plainLogin, Profiles } from '../server/login.ts'
+import { Shelf } from '../server/shelf.ts'
+
+const PASS = 'paper kite string', OTHER = 'brass lamp oil'
+
+/** A house with one book, and a browser that keeps its cookie. */
+function fresh(folder: string | null = null) {
+  const shelf = new Shelf(folder)
+  if (!shelf.list().length) shelf.create('First book', 'personal', PLAIN_LOOK)
+  const app = buildHouse(new Profiles(folder, shelf))
+  const browser = () => {
+    let cookie = '', raw = ''
+    const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+      const r = await app.request(`http://localhost/api/${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', cookie, ...headers }, body: body ? JSON.stringify(body) : undefined })
+      const set = r.headers.get('set-cookie')
+      if (set) { raw = set; cookie = set.split(';')[0] }
+      return { status: r.status, json: await r.json() as any }
+    }
+    return { call, cookie: () => cookie, raw: () => raw }
+  }
+  return browser
+}
+
+test('a login is written one way', () => {
+  for (const typed of ['98765 43210', '+91 98765-43210', '098765 43210']) assert.equal(plainLogin(typed), '9876543210')
+  assert.deepEqual([plainLogin(' Asha '), plainLogin('+44 20 7946 0000')], ['asha', '+442079460000'])
+})
+
+test('without a profile there is no login, and the first one keeps the books that were there', async () => {
+  const browser = fresh(), me = browser(), stranger = browser()
+  assert.deepEqual((await me.call('GET', 'login')).json, { on: false, me: null })
+  assert.equal((await me.call('GET', 'books')).json[0].name, 'First book')
+  assert.equal((await me.call('POST', 'profiles', { name: 'Asha', login: '98765 43210', password: 'short' })).status, 400)
+  assert.equal((await me.call('POST', 'profiles', { name: 'Asha', login: '98765 43210', password: PASS })).status, 200)
+  assert.match(me.raw(), /HttpOnly/)
+  assert.match(me.raw(), /SameSite=Lax/)
+  const now = (await me.call('GET', 'login')).json
+  assert.deepEqual([now.on, now.me.name, now.me.owner], [true, 'Asha', true])
+  assert.deepEqual(Object.keys(now.me).sort(), ['id', 'login', 'name', 'owner'])
+  assert.equal((await me.call('GET', 'books')).json[0].name, 'First book')
+
+  for (const [method, path] of [['GET', 'books'], ['POST', 'books'], ['GET', 'profiles'], ['POST', 'profiles'], ['GET', 'book/first-book/export'], ['POST', 'book/first-book/delete_everything'], ['PUT', 'login/password'], ['POST', 'login/off'], ['GET', 'nothing']]) {
+    assert.equal((await stranger.call(method, path, method === 'GET' ? undefined : { name: 'X', login: 'xxx', password: PASS })).status, 401, path)
+  }
+  assert.equal((await stranger.call('GET', 'books', undefined, { cookie: 'bahi=invented' })).status, 401)
+})
+
+test('each profile sees only its own books, and only the owner manages profiles', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-')), browser = fresh(folder), owner = browser(), ravi = browser()
+  await owner.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  assert.equal((await owner.call('POST', 'profiles', { name: 'Ravi', login: 'ravi', password: OTHER })).status, 200)
+  assert.equal((await owner.call('POST', 'profiles', { name: 'Ravi again', login: 'RAVI', password: OTHER })).status, 400)
+  assert.equal((await ravi.call('POST', 'login', { login: 'Ravi', password: OTHER })).status, 200)
+  assert.deepEqual((await ravi.call('GET', 'books')).json.map((b: any) => b.name), ['My bahi'])
+  assert.equal((await ravi.call('GET', 'book/first-book/export')).status, 404)
+  await ravi.call('POST', 'books', { name: 'Secret', template: 'blank', look: PLAIN_LOOK })
+  assert.equal((await owner.call('GET', 'book/secret/export')).status, 404)
+  const id = (await owner.call('GET', 'profiles')).json[1].id
+  for (const [method, path, body] of [['GET', 'profiles'], ['POST', 'profiles', { name: 'X', login: 'xxx', password: PASS }], ['PUT', `profiles/${id}/password`, { password: PASS }], ['DELETE', `profiles/${id}`, { confirm: 'Ravi' }], ['POST', 'login/off', { old: OTHER }]] as const) assert.equal((await ravi.call(method, path, body)).status, 403, path)
+
+  // The owner cannot be deleted or reset this way, and a deleted profile is signed out with its books gone.
+  const mina = browser()
+  await owner.call('POST', 'profiles', { name: 'Mina', login: 'mina', password: OTHER })
+  await mina.call('POST', 'login', { login: 'mina', password: OTHER })
+  assert.equal((await mina.call('GET', 'books')).status, 200)
+  const gone = (await owner.call('GET', 'profiles')).json.find((p: any) => p.name === 'Mina').id
+  assert.equal((await owner.call('DELETE', 'profiles/owner', { confirm: 'Asha' })).status, 404)
+  assert.equal((await owner.call('POST', 'login/off', { old: PASS })).status, 400)
+  assert.equal((await owner.call('DELETE', `profiles/${gone}`, { confirm: 'Min' })).status, 400)
+  assert.equal((await owner.call('DELETE', `profiles/${gone}`, { confirm: 'Mina' })).status, 200)
+  assert.equal((await mina.call('GET', 'books')).status, 401)
+  assert.ok(!existsSync(join(folder, 'profiles', gone)))
+  assert.ok(existsSync(join(folder, 'profiles', id)))
+  assert.ok(readdirSync(folder).includes('first-book.db'))
+
+  // Nothing readable is stored, and the login is still there after a restart.
+  const file = readFileSync(join(folder, 'profiles', 'login.db'), 'latin1')
+  for (const secret of [PASS, OTHER, ravi.cookie().slice(5)]) assert.ok(!file.includes(secret))
+  const again = fresh(folder)()
+  assert.equal((await again.call('GET', 'books')).status, 401)
+  await again.call('POST', 'login', { login: 'ravi', password: OTHER })
+  assert.deepEqual((await again.call('GET', 'books')).json.map((b: any) => b.name), ['My bahi', 'Secret'])
+})
+
+test('the login can be turned off while the owner is alone', async () => {
+  const browser = fresh(), me = browser()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  assert.equal((await me.call('POST', 'login/off', { old: 'not this one' })).status, 400)
+  assert.equal((await me.call('POST', 'login/off', { old: PASS })).status, 200)
+  assert.equal((await browser().call('GET', 'books')).json[0].name, 'First book')
+})
+
+test('a new password or signing out ends the other sessions', async () => {
+  const browser = fresh(), laptop = browser(), phone = browser()
+  await laptop.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  await phone.call('POST', 'login', { login: 'asha', password: PASS })
+  assert.equal((await laptop.call('PUT', 'login/password', { old: 'not this one', password: OTHER })).status, 400)
+  assert.equal((await laptop.call('PUT', 'login/password', { old: PASS, password: OTHER })).status, 200)
+  assert.deepEqual([(await laptop.call('GET', 'books')).status, (await phone.call('GET', 'books')).status], [200, 401])
+  const kept = laptop.cookie()
+  await laptop.call('DELETE', 'login')
+  assert.equal((await laptop.call('GET', 'books', undefined, { cookie: kept })).status, 401)
+})
+
+test('guessing is slowed down, also with many tries at once', async () => {
+  const browser = fresh(), me = browser(), thief = browser()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  const tries = await Promise.all(Array.from({ length: 8 }, () => thief.call('POST', 'login', { login: 'asha', password: 'wrong' })))
+  assert.deepEqual(tries.map((t) => t.status).sort(), [400, 400, 400, 400, 400, 429, 429, 429])
+  assert.equal((await thief.call('POST', 'login', { login: 'asha', password: PASS })).status, 429)
+  assert.equal((await me.call('GET', 'books')).status, 200)
+})
