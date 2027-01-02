@@ -217,14 +217,17 @@ test('a login made by an earlier version still opens', async () => {
 test('an email is handed to the mail server the way it expects', async () => {
   for (const wrong of ['a@b', 'a@example.com\r\nRCPT TO:<b@example.com>', 'a b@example.com', '<a@example.com>', 'a@example.com,b@example.com']) assert.equal(isEmail(wrong), false, wrong)
   const heard: string[] = []
-  let refuse = false
+  let refuse = false, drop = false
   const server = createServer((s) => {
     let data = false
+    // The other side can hang up hard, as Windows does.
+    s.on('error', () => {})
     s.write('220 hello\r\n')
-    createInterface({ input: s }).on('line', (l) => {
+    createInterface({ input: s }).on('error', () => {}).on('line', (l) => {
       heard.push(l)
       if (data) { if (l === '.') { data = false; s.write('250 taken\r\n') } return }
-      if (l.startsWith('EHLO')) s.write('250-hello\r\n250 AUTH PLAIN\r\n')
+      if (drop) s.resetAndDestroy()
+      else if (l.startsWith('EHLO')) s.write('250-hello\r\n250 AUTH PLAIN\r\n')
       else if (l.startsWith('AUTH')) s.write(refuse ? '535 no\r\n' : '235 yes\r\n')
       else if (l === 'DATA') { data = true; s.write('354 go on\r\n') }
       else s.write('250 ok\r\n')
@@ -239,5 +242,7 @@ test('an email is handed to the mail server the way it expects', async () => {
     assert.equal(Buffer.from(heard.slice(heard.indexOf('') + 1, heard.indexOf('.')).join(''), 'base64').toString(), `.\n${'नमस्ते '.repeat(20)}`)
     refuse = true
     await assert.rejects(go(), /did not accept/)
+    drop = true
+    await assert.rejects(go(), /hung up|ECONNRESET/)
   } finally { server.close() }
 })
