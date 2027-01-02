@@ -6,6 +6,7 @@ import { DeleteEverything, EditCategory, ImportStatement, RestoreBackup, attempt
 import { iconFor } from '../../shared/icons.ts'
 import { Icon } from './icons.tsx'
 import { api, day, download, inside, monthName, rupees, useData } from './lib.ts'
+import { Profiles } from './login.tsx'
 import { KINDS, Money, PageHead, useLedger } from './ui.tsx'
 
 const THEMES = [['', 'Match computer'], ['light', 'Light'], ['dark', 'Dark']] as const
@@ -78,13 +79,14 @@ export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t:
         <div className="theme"><p><b>Light or dark</b><small>For every book</small></p>
           <div className="switch" role="group" aria-label="Theme">{THEMES.map(([v, l]) => <button key={v} aria-pressed={theme === v} onClick={() => setTheme(v)}>{l}</button>)}</div></div>
       </section>
+      {!inside && <Profiles />}
       <div className="pair">
         <section className="block paper"><header className="block-head"><h2>Statements loaded</h2><button onClick={() => open(<ImportStatement />)}>Add a statement</button></header>
           {setup.imports.length === 0 ? <p className="hint">Each statement you add is listed here, so a wrong one can be taken out again.</p>
             : <ul className="tasks files">{setup.imports.map((i) => <Loaded key={i.id} file={i} />)}</ul>}
         </section>
         <section className="block paper"><h2>Your data</h2>
-          <p className="hint">{inside ? 'This demo keeps its data in this browser only. Do not put real accounts in it.' : 'Each book is one file on this computer. It has no password, so keep disk encryption on.'}</p>
+          <p className="hint">{inside ? 'This demo keeps its data in this browser only. Do not put real accounts in it.' : 'Each book is one file on this computer. The file has no password, so keep disk encryption on.'}</p>
           <ul className="tasks">
             <Task name="Export" about="Saves a copy of this book as a file. The copy has no password."><button onClick={() => attempt(download, say)}>Export everything</button></Task>
             <Task name="Restore" about="Replaces this book with a copy you exported."><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button></Task>

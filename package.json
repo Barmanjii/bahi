@@ -14,6 +14,7 @@
     "build:browser": "vite build --mode browser",
     "prestart": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "password": "node --disable-warning=ExperimentalWarning server/password.ts",
     "predemo": "vite build",
     "demo": "node --disable-warning=ExperimentalWarning server/index.ts --demo",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",

@@ -40,6 +40,7 @@ Open <http://localhost:4321>.
 | Insurance | For me, my family or both. Vehicle, health, life and other policies: cover, premium, renewal date, claim number and notes. Premiums show with the other dues. |
 | Books | Separate ledgers, each in its own file. Starting categories for personal, household, student or small business use. |
 | Appearance | Cover colour, paper, ink, pen and lettering per book, gold thread, paper book and digital styles, light and dark themes. |
+| Profiles | An optional login. Each person signs in with a phone number or a name, and sees only their own books. |
 | Phone | Every page fits a phone, with the menu at the bottom and room for a finger. The demo can be added to a home screen. |
 | Backup | JSON export and restore per book. |
 
@@ -57,6 +58,8 @@ Try it at <https://barmanjii.github.io/bahi/>. For real accounts, run Bahi on yo
 | --- | --- | --- |
 | `PORT` | `4321` | Port on `127.0.0.1` |
 | `BAHI_DATA` | `./data` | Folder that holds the books, one `.db` file each |
+
+Profiles other than the owner keep their books in `profiles/` inside the data folder. For a forgotten password, run `npm run password` on the computer that holds the books.
 
 To back up, use **Settings > Export everything**, or copy the data folder while the app is stopped.
 
@@ -125,7 +128,9 @@ Phone,30000,0,5000,6,2026-10-12,Gold card,New phone
 
 ## Security
 
-- The server listens on `127.0.0.1` only and has no login. Do not put it behind a public proxy.
+- The server listens on `127.0.0.1` only. Do not put it behind a public proxy.
+- There is no login until you turn it on under **Settings > Profiles and login**. Passwords are stored as scrypt hashes, and repeated wrong tries have to wait.
+- A login keeps people apart in the app. Whoever can open the data folder can read every book in it.
 - Requests from other origins are rejected. The app contacts nobody, except Google after you connect Gmail.
 - Ledger files and exports are not encrypted. Use disk encryption.
 

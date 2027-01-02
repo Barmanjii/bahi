@@ -697,3 +697,9 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .due-group ol { padding-left: 10px; }
   .check input { width: 22px; height: 22px; }
 }
+
+/* Signing in */
+.sign-in { grid-column: 1 / -1; display: grid; place-items: center; padding: 24px 16px; }
+.sign-in form { display: grid; gap: 16px; width: min(400px, 100%); padding: 28px 26px; border-radius: 14px; } .sign-in h1 { display: flex; align-items: center; gap: 12px; font-size: var(--title); color: var(--ink); } .sign-in img { width: 44px; height: 44px; }
+.sign-in .primary { min-height: 46px; } .sign-in .problem { margin: 0; } .sign-in summary { cursor: pointer; } .sign-in code { overflow-wrap: anywhere; }
+.tasks + .hint { margin-top: 14px; } .task-buttons { display: flex; flex-wrap: wrap; gap: 8px; }

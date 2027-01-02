@@ -17,7 +17,7 @@ npm run demo           # http://localhost:4321 with sample data
 
 - Never add real financial data anywhere, including tests, screenshots and commit messages.
 - Money is an integer number of paise. Dates are `YYYY-MM-DD` strings, months are `YYYY-MM`.
-- The server listens on `127.0.0.1` only. Do not add an option to change that while there is no login.
+- The server listens on `127.0.0.1` only. Do not add an option to change that.
 - No outbound requests, analytics, remote fonts or remote images. The one exception is `server/gmail.ts`, which talks to Google after a person connects Gmail.
 - Do not add a dependency when Node, React or the browser already covers the need.
 - API route segments use `snake_case`. Writes accept JSON only.
@@ -34,6 +34,7 @@ npm run demo           # http://localhost:4321 with sample data
 
 ## Structure
 
+- `server/login.ts` signs people in and hands each request to the books of that profile. Add routes for books in `server/books.ts` or `server/app.ts`, never beside them, so they stay behind the login.
 - `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
 - `server/mail.ts` reads the text of one bank mail. A new wording needs a sample with made up names and numbers in `tests/mail.test.ts`. `server/inbox.ts` keeps what was found until the person adds it.
 - `server/gmail.ts` signs in to Google and fetches bank mails. Tests replace `fetch`, and must never reach Google.

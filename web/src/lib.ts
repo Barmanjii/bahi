@@ -70,6 +70,8 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
     throw new Error('The app is not running. Start it again in the terminal, then reload.')
   }
   const data = await response.json().catch(() => ({ error: 'The server sent something unreadable.' }))
+  // The session ended, so the sign in page takes over.
+  if (response.status === 401) dispatchEvent(new Event('signed-out'))
   if (!response.ok) throw new Error(data.error)
   return data
 }
