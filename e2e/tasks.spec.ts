@@ -339,12 +339,33 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
   await expect(row(bakery)).toHaveCount(0)
   await row(florist).getByRole('button', { name: 'Skip' }).click()
   await expect(row(florist)).toHaveCount(0)
-  await page.locator('.inbox').filter({ hasText: `Ending ${digits}` }).getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
+  await page.locator('.inbox section').filter({ hasText: `Ending ${digits}` }).getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
   await expect(page.getByLabel(`Category for ${tailor}`)).toBeVisible()
 
   await page.goto(`/#/transactions?q=${bakery}`)
   await expect(page.locator('.entries li')).toHaveCount(1)
   await expect(page.locator('.entries li')).toContainText('Groceries')
+})
+
+test('a long list to check opens a part at a time, and keeps each kind in its own tab', async ({ page }) => {
+  const mail = (id: number, more: object) => ({ id, pays: null, kind: 'entry', sender: 'alerts@neem.example', subject: 'Alert', receivedOn: '2026-11-20', last4: '4821', accountId: 1, date: '2026-11-20', who: `Shop ${id}`, description: '', amount: -10000, minimum: null, dueOn: null, have: id, proven: true, attached: false, categoryId: null, ...more })
+  const letter = { kind: 'unread', accountId: null, date: null, who: null, amount: null, have: null }
+  const list = [...Array.from({ length: 60 }, (_, n) => mail(n + 1, n < 20 ? { date: '2026-12-02' } : {})), mail(61, { ...letter, subject: 'Your December statement' }), mail(62, { ...letter, subject: 'A loan for you' })]
+  await page.route('**/inbox', (route) => route.fulfill({ json: list }))
+  await page.goto('/#/transactions')
+  const rows = page.locator('.inbox li')
+  await expect(rows).toHaveCount(16)
+  await expect(page.getByRole('heading', { name: 'December 2026' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show 32 more' }).click()
+  await expect(rows).toHaveCount(48)
+  await page.getByRole('button', { name: 'Show 12 more' }).click()
+  await expect(rows).toHaveCount(60)
+  await expect(page.getByRole('button', { name: 'Clear all 60' })).toBeVisible()
+  await page.getByRole('button', { name: 'Statements 1' }).click()
+  await expect(rows).toHaveText([/December statement/])
+  await page.getByRole('button', { name: 'Other mails 1' }).click()
+  await expect(rows).toHaveText([/A loan for you/])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('the demo explains Gmail without connecting it', async ({ page }) => {

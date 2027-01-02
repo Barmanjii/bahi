@@ -6,7 +6,7 @@ import { Mark } from './icons.tsx'
 import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { WhoContext } from './login.tsx'
-import { api, currentBook, day, inside, request, useData } from './lib.ts'
+import { api, currentBook, day, inside, monthName, request, useData } from './lib.ts'
 import { CategoryOptions, Choice, Dialog, Field, Form, Money, Problem, str, useLedger, useSaving } from './ui.tsx'
 
 /** Puts the text of mails or SMS messages into the inbox, for people who would rather not connect their mail. */
@@ -195,11 +195,17 @@ export function MailOffer() {
   )
 }
 
-const SHOWN = 4
-/** A list that shows its first few rows until asked for the rest. */
-function Rows({ children }: { children: ReactNode[] }) {
-  const [all, setAll] = useState(false)
-  return <><ul>{all ? children : children.slice(0, SHOWN)}</ul>{!all && children.length > SHOWN && <p className="rest"><button onClick={() => setAll(true)}><Mark name="down" />Show {children.length - SHOWN} more</button></p>}</>
+/** How many rows a list starts with, and how many more each press brings. */
+const FIRST = 16, MORE = 32
+const monthOf = (i: InboxItem) => (i.date ?? i.receivedOn).slice(0, 7)
+/** The rows of one list, a part at a time, under a heading for each month when `months` is set. */
+function Rows({ items, months, children }: { items: InboxItem[]; months?: boolean; children: (i: InboxItem) => ReactNode }) {
+  const [shown, setShown] = useState(FIRST), left = items.length - shown
+  const groups = months ? [...Map.groupBy(items.slice(0, shown), monthOf)] : [['', items.slice(0, shown)] as const]
+  return <>
+    {groups.map(([month, rows]) => <div key={month}>{month && <h4>{monthName(month)} {month.slice(0, 4)}</h4>}<ul className={months ? 'two' : undefined}>{rows.map(children)}</ul></div>)}
+    {left > 0 && <p className="rest"><button onClick={() => setShown(shown + MORE)}><Mark name="down" />Show {Math.min(MORE, left)} more</button></p>}
+  </>
 }
 
 /** Payments and bills found in mails, waiting for a yes or a no on top of the entries. */
@@ -209,6 +215,7 @@ export function ToCheck() {
   const act = useAct()
   const { data, error } = useData<InboxItem[]>('inbox', version)
   const [picked, setPicked] = useState<Record<number, number | null>>({})
+  const [chosen, setChosen] = useState('')
   const [going, setGoing] = useState<ReadonlySet<number>>(new Set())
   if (error) return <Problem text={error} />
   const reading = Object.entries(progress).map(([email, text]) => <p key={email} className="reading" role="status">{email}: {text}</p>)
@@ -226,6 +233,9 @@ export function ToCheck() {
   const found = data.filter((i) => i.kind !== 'unread')
   const fresh = found.filter((i) => i.accountId !== null && i.have === null), same = found.filter((i) => i.accountId !== null && i.have !== null)
   const unknown = [...Map.groupBy(found.filter((i) => i.accountId === null), (i) => i.last4 ?? '')], unread = data.filter((i) => i.kind === 'unread')
+  const papers = unread.filter((i) => /statement/i.test(i.subject)), other = unread.filter((i) => !papers.includes(i))
+  const tabs = ([['new', 'New', found.length - same.length], ['same', 'In your book', same.length], ['papers', 'Statements', papers.length], ['other', 'Other mails', other.length]] as const).filter(([, , n]) => n > 0)
+  const tab = tabs.find(([id]) => id === chosen)?.[0] ?? tabs[0][0]
   const accounts = [...Map.groupBy(fresh, (i) => i.accountId!)]
   const nameOf = (id: number) => setup.accounts.find((a) => a.id === id)?.name ?? ''
   const row = (i: InboxItem, actions: ReactNode) => {
@@ -241,45 +251,49 @@ export function ToCheck() {
     )
   }
   const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}><Mark name="file" />Open its PDF</button>
+  const mailRow = (i: InboxItem) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>
+  const clear = (items: InboxItem[], how: (items: InboxItem[]) => void) => <button className="primary" onClick={() => how(items)}><Mark name="clear" />Clear {items.length === 1 ? 'it' : `all ${items.length}`}</button>
   return (
     <section className="to-check" aria-label="To check">
       <header><h2>{data.length} to check</h2><div className="head-tools">
         <button aria-expanded={!hidden} onClick={() => { localStorage.setItem('to-check', hidden ? '' : 'hidden'); setHidden(!hidden) }}>{hidden ? 'Show' : 'Hide'}</button>
-        {fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}><Mark name="add" />Add all {fresh.length}</button>}
+        {tab === 'new' && !hidden && fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}><Mark name="add" />Add all {fresh.length}</button>}
       </div></header>
       {reading}
-      {!hidden && <div className="check-groups">
-      {accounts.map(([id, items]) => (
-        <section key={id} className="sheet inbox known">
-          <h3>{nameOf(id)}</h3>
-          <Rows>{items.map((i) => row(i, <>
-            {i.kind === 'entry' && <select aria-label={`Category for ${i.who}`} value={categoryOf(i) ?? ''} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value ? Number(e.target.value) : null })}><CategoryOptions blank="Not sorted yet" /></select>}
-            {openPdf(i)}<button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button><button onClick={() => add([i])}><Mark name="add" />Add</button>
-          </>))}</Rows>
-        </section>
-      ))}
-      {unknown.map(([last4, items]) => (
-        <section key={last4} className="sheet inbox">
-          <h3>{last4 ? `Ending ${last4}, not in your book yet` : 'No card or account named'}</h3>
-          {last4 && <div className="which"><label>Which one is it? <select value="" onChange={(e) => act(() => api('inbox/account', 'POST', { last4, accountId: Number(e.target.value) }), 'Remembered for the next mails too')}>
-            <option value="">Choose</option>{setup.accounts.filter((a) => !a.closed && a.kind !== 'cash').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-            <button onClick={() => open(<EditAccount start="card" last4={last4} />)}><Mark name="add" />Add a new card</button></div>}
-          <Rows>{items.map((i) => row(i, <button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button>))}</Rows>
-        </section>
-      ))}
-      {same.length > 0 && (
-        <section className="sheet inbox">
-          <h3><span>Already in your book</span><button onClick={() => add(same)}><Mark name="clear" />Clear {same.length === 1 ? 'it' : `all ${same.length}`}</button></h3>
-          <Rows>{same.map((i) => row(i, <button className="quiet" onClick={() => add([i], true)}><Mark name="add" />Add anyway</button>))}</Rows>
-        </section>
-      )}
-      {unread.length > 0 && (
-        <section className="sheet inbox">
-          <h3><span>Could not read</span><button onClick={() => skip(unread)}><Mark name="clear" />Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h3>
-          <p className="hint">These are about money, but nothing could be taken from their text. Open the attached statement here, or add what matters by hand.</p>
-          <Rows>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</Rows>
-        </section>
-      )}
+      {!hidden && <div className="sheet inbox">
+        <div className="tabs" role="group" aria-label="What to check">{tabs.map(([id, label, n]) => <button key={id} aria-pressed={id === tab} onClick={() => setChosen(id)}>{label} <span>{n}</span></button>)}</div>
+        {tab === 'new' && <>
+          {accounts.map(([id, items]) => (
+            <section key={id}>
+              <h3>{nameOf(id)}</h3>
+              <Rows items={items}>{(i) => row(i, <>
+                {i.kind === 'entry' && <select aria-label={`Category for ${i.who}`} value={categoryOf(i) ?? ''} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value ? Number(e.target.value) : null })}><CategoryOptions blank="Not sorted yet" /></select>}
+                {openPdf(i)}<button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button><button onClick={() => add([i])}><Mark name="add" />Add</button>
+              </>)}</Rows>
+            </section>
+          ))}
+          {unknown.map(([last4, items]) => (
+            <section key={last4} aria-label={last4 ? `Ending ${last4}` : 'No card or account named'}>
+              <h3>{last4 ? `Ending ${last4}, not in your book yet` : 'No card or account named'}</h3>
+              {last4 && <div className="which"><label>Which one is it? <select value="" onChange={(e) => act(() => api('inbox/account', 'POST', { last4, accountId: Number(e.target.value) }), 'Remembered for the next mails too')}>
+                <option value="">Choose</option>{setup.accounts.filter((a) => !a.closed && a.kind !== 'cash').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                <button onClick={() => open(<EditAccount start="card" last4={last4} />)}><Mark name="add" />Add a new card</button></div>}
+              <Rows items={items}>{(i) => row(i, <button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button>)}</Rows>
+            </section>
+          ))}
+        </>}
+        {tab === 'same' && <section key="same">
+          <div className="tab-head"><p className="hint">These match entries you already have. Clearing them changes nothing in your book.</p>{clear(same, add)}</div>
+          <Rows items={same} months>{(i) => row(i, <button className="quiet only" aria-label="Add anyway" title="Add anyway" onClick={() => add([i], true)}><Mark name="add" /></button>)}</Rows>
+        </section>}
+        {tab === 'papers' && <section key="papers">
+          <div className="tab-head"><p className="hint">Open a statement to check it against your book.</p>{clear(papers, skip)}</div>
+          <Rows items={papers}>{mailRow}</Rows>
+        </section>}
+        {tab === 'other' && <section key="other">
+          <div className="tab-head"><p className="hint">No payment or bill could be read in these, and many are only offers. Add what matters by hand.</p>{clear(other, skip)}</div>
+          <Rows items={other}>{mailRow}</Rows>
+        </section>}
       </div>}
     </section>
   )
