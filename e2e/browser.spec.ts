@@ -30,3 +30,11 @@ test('the demo without a server works, keeps changes in the browser, and can sta
   expect(outside).toEqual([])
   expect(problems).toEqual([])
 })
+
+test('the privacy policy opens at the address that Google is given', async ({ page }) => {
+  await page.goto('/privacy.html')
+  await expect(page).toHaveTitle('Privacy policy - Bahi')
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible()
+  await expect(page.getByText('including the Limited Use requirements')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
