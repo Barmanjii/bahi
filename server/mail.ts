@@ -2,7 +2,7 @@ import { daysBetween } from '../shared/dates.ts'
 import { readAmount, readDate } from '../shared/read.ts'
 
 /** One mail as plain text. A blank line ends a block, such as a table row or a paragraph. */
-export interface Mail { id: string; from: string; subject: string; date: string; text: string; proven?: boolean; pasted?: boolean }
+export interface Mail { id: string; from: string; subject: string; date: string; text: string; proven?: boolean; pasted?: boolean; box?: string }
 /** What a bank's mail says. `unread` is about money but has a wording this file does not know. */
 export type Reading =
   | { kind: 'entry'; last4: string | null; date: string; amount: number; description: string }

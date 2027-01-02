@@ -78,6 +78,7 @@ The computer has to be on. Connect Gmail on the computer itself, because Google 
 
 Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that your banks send, and lists them for you to add or skip.
 
+- Connect as many Gmail accounts as you like. Each is read and disconnected on its own, and a payment that two of them tell of is counted once.
 - It asks Google for read only access and fetches mails from bank and card company addresses only. `server/mail.ts` has the list.
 - New mails are looked for every five minutes while Bahi is open, and when it opens.
 - Everything waits in the Inbox until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book. A mail that Google cannot tie to the bank still waits.

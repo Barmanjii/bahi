@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { MailBox } from '../shared/types.ts'
+import type { Mailboxes } from '../shared/types.ts'
 import { readSetting, writeSetting } from './db.ts'
 import { bad } from './http.ts'
 import { addFromInbox, inbox, takeMails } from './inbox.ts'
@@ -26,10 +26,21 @@ interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: stri
 
 /** Sign-ins that were started and not finished yet, by their one time code. */
 const started = new Map<string, Started>()
-const live = new WeakMap<DatabaseSync, Live>()
+const live = new WeakMap<DatabaseSync, Map<string, Live>>()
 
-const saved = (db: DatabaseSync) => JSON.parse(readSetting(db, 'gmail') ?? 'null') as Saved | null
-const save = (db: DatabaseSync, value: Saved | null) => writeSetting(db, 'gmail', JSON.stringify(value))
+/** The connected mailboxes. Earlier versions kept a single one, or null. */
+const saved = (db: DatabaseSync): Saved[] => [JSON.parse(readSetting(db, 'gmail') ?? 'null') as Saved | Saved[] | null].flat().filter((b) => b !== null)
+const save = (db: DatabaseSync, boxes: Saved[]) => writeSetting(db, 'gmail', JSON.stringify(boxes))
+const change = (db: DatabaseSync, box: Saved) => save(db, saved(db).map((b) => (b.email === box.email ? box : b)))
+/** The same box as it is now, or nothing when it was disconnected or connected again in the meantime. */
+const still = (db: DatabaseSync, box: Saved) => saved(db).find((b) => b.refresh === box.refresh)
+const liveOf = (db: DatabaseSync, email: string) => {
+  const all = live.get(db) ?? new Map<string, Live>()
+  live.set(db, all)
+  const now = all.get(email) ?? { total: 0, began: 0 }
+  all.set(email, now)
+  return now
+}
 
 /** Sets the Google key everyone connects with from now on. A mailbox that is connected already keeps its own. */
 export function setKey(key: Key | null) { shared = key }
@@ -45,10 +56,10 @@ export function readKey(file: string): Key {
   return { id, secret }
 }
 
-/** The connected mailbox, without anything secret. */
-export function mailBox(db: DatabaseSync): MailBox {
-  const s = saved(db)
-  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, auto: s?.auto === true, hasKey: shared !== null }
+/** The connected mailboxes, without anything secret. */
+export function mailboxes(db: DatabaseSync): Mailboxes {
+  const all = saved(db)
+  return { boxes: all.map((b) => ({ email: b.email, readAt: b.readAt, ended: b.ended === true })), auto: all.some((b) => b.auto), hasKey: shared !== null }
 }
 
 async function ask(url: string, init: RequestInit = {}): Promise<Response> {
@@ -67,7 +78,7 @@ export function startConnect(db: DatabaseSync, host: string, days: number): stri
   started.set(state, { db, key, verifier, redirect, back: `http://${host}`, since: Date.now() - days * 864e5, until: Date.now() + 15 * 60_000 })
   return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
     client_id: key.id, redirect_uri: redirect, response_type: 'code', scope: SCOPE, state,
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'consent',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', prompt: 'consent select_account',
   })}`
 }
 
@@ -89,8 +100,10 @@ export async function finishConnect(state: string, code: string | undefined): Pr
     const profile = await ask(`${GMAIL}/profile`, { headers: { authorization: `Bearer ${t.access_token}` } })
     if (!profile.ok) return page('failed')
     const { emailAddress } = await profile.json() as { emailAddress: string }
-    save(s.db, { key: s.key, email: emailAddress, refresh: t.refresh_token, since: s.since, readAt: null })
-    live.set(s.db, { token: t.access_token, until: Date.now() + (t.expires_in ?? 0) * 1000, total: 0, began: 0 })
+    const all = saved(s.db), box: Saved = { key: s.key, email: emailAddress, refresh: t.refresh_token, since: s.since, readAt: null, auto: all.some((b) => b.auto) }
+    save(s.db, all.some((b) => b.email === emailAddress) ? all.map((b) => (b.email === emailAddress ? box : b)) : [...all, box])
+    const now = liveOf(s.db, emailAddress)
+    Object.assign(now, { token: t.access_token, until: Date.now() + (t.expires_in ?? 0) * 1000, queue: undefined, total: 0, began: 0 })
     return page('connected')
   } catch { return page('failed') }
 }
@@ -101,8 +114,8 @@ async function token(db: DatabaseSync, s: Saved, now: Live): Promise<string> {
   const t = await answer.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string }
   if (t.error === 'invalid_grant') {
     // Disconnecting while Google was answering ends the token too, and must not bring the mailbox back.
-    if (saved(db)?.refresh === s.refresh) save(db, { ...s, ended: true })
-    throw bad('Google has ended the connection. Connect Gmail again.')
+    if (still(db, s)) change(db, { ...s, ended: true })
+    throw bad(`Google has ended the connection to ${s.email}. Connect it again.`)
   }
   if (!answer.ok || !t.access_token) throw bad('Google did not answer as expected. Try again later.')
   now.until = Date.now() + (t.expires_in ?? 0) * 1000
@@ -153,9 +166,9 @@ export function toMail(m: Message): Mail | null {
 
 /** Chooses whether payments and bills go into the book by themselves. Turning it on also adds the ones that wait. */
 export function setAuto(db: DatabaseSync, auto: boolean) {
-  const s = saved(db)
-  if (!s) throw bad('Connect Gmail first.')
-  save(db, { ...s, auto })
+  const all = saved(db)
+  if (!all.length) throw bad('Connect Gmail first.')
+  save(db, all.map((b) => ({ ...b, auto })))
   if (auto) addKnown(db)
 }
 /** Adds what Google proved to be from the bank, for an account that the book knows. The rest waits for the person, and so does a pasted mail. */
@@ -164,12 +177,11 @@ function addKnown(db: DatabaseSync) {
   return addFromInbox(db, sure.map((i) => ({ id: i.id, categoryId: i.categoryId, again: false }))).added
 }
 
-/** Reads the next few mails. Call it again while `left` is more than zero, after `wait` seconds. */
-export async function readGmail(db: DatabaseSync): Promise<{ found: number; left: number; total: number; wait: number }> {
-  const s = saved(db)
-  if (!s) throw bad('Connect Gmail first.')
-  const now = live.get(db) ?? { total: 0, began: 0 }
-  live.set(db, now)
+/** Reads the next few mails of one mailbox. Call it again while `left` is more than zero, after `wait` seconds. */
+export async function readGmail(db: DatabaseSync, email: string): Promise<{ found: number; left: number; total: number; wait: number }> {
+  const s = saved(db).find((b) => b.email === email)
+  if (!s) throw bad('That mailbox is not connected.')
+  const now = liveOf(db, email)
   const bearer = await token(db, s, now)
   if (!now.queue) {
     const ids: string[] = [], began = Date.now()
@@ -196,16 +208,16 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
     try { mails = await Promise.all(some.map((id) => get<Message>(`messages/${id}?format=full`, bearer))) }
     catch (e) { if (e instanceof TooFast) { wait = 60; break } throw e }
     // Disconnected, or connected to another mailbox, while Google was answering.
-    if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0, wait: 0 }
-    found += takeMails(db, mails.flatMap((m) => (m && toMail(m)) ?? [])).found
+    if (!still(db, s)) return { found: 0, left: 0, total: 0, wait: 0 }
+    found += takeMails(db, mails.flatMap((m) => { const mail = m && toMail(m); return mail ? { ...mail, box: email } : [] })).found
     now.queue = now.queue?.filter((id) => !some.includes(id))
   }
-  if (saved(db)?.auto) addKnown(db)
+  if (still(db, s)?.auto) addKnown(db)
   const left = now.queue?.length ?? 0, total = now.total
   if (!left) {
     now.queue = undefined
-    const still = saved(db)
-    if (still?.refresh === s.refresh) save(db, { ...still, since: now.began, readAt: Date.now() })
+    const box = still(db, s)
+    if (box) change(db, { ...box, since: now.began, readAt: Date.now() })
   }
   return { found, left, total, wait }
 }
@@ -213,11 +225,11 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
 const partsOf = (p: Part): Part[] => [p, ...(p.parts ?? []).flatMap(partsOf)]
 /** Fetches the PDF attached to a mail that was read before. It is handed to the page and not kept. */
 export async function attachedPdf(db: DatabaseSync, mailId: string): Promise<{ name: string; data: string }> {
-  const s = saved(db)
-  if (!s) throw bad('Connect Gmail first.')
-  const now = live.get(db) ?? { total: 0, began: 0 }
-  live.set(db, now)
-  const bearer = await token(db, s, now), path = `messages/${encodeURIComponent(mailId.replace(/^gmail:/, ''))}`
+  const all = saved(db), from = db.prepare('SELECT box FROM inbox WHERE mail_id = ?').get(mailId)?.box
+  // Mails read by an earlier version do not say which mailbox they are in. There was only one then.
+  const s = from ? all.find((b) => b.email === from) : all[0]
+  if (!s) throw bad(from ? `Connect ${from} again to open this.` : 'Connect Gmail first.')
+  const bearer = await token(db, s, liveOf(db, s.email)), path = `messages/${encodeURIComponent(mailId.replace(/^gmail:/, ''))}`
   const mail = await get<Message>(`${path}?format=full`, bearer)
   if (!mail) throw bad('That mail is no longer in this mailbox.')
   const part = partsOf(mail.payload).find((p) => /\.pdf$/i.test(p.filename ?? '') && p.body)
@@ -226,11 +238,16 @@ export async function attachedPdf(db: DatabaseSync, mailId: string): Promise<{ n
   return { name: part.filename!, data: Buffer.from(data, 'base64url').toString('base64') }
 }
 
-/** Forgets the mailbox, and asks Google to end the permission. What was already added to the book stays. */
-export async function disconnect(db: DatabaseSync): Promise<{ told: boolean }> {
-  const s = saved(db)
-  save(db, null)
-  live.delete(db)
+/** Forgets one mailbox, and asks Google to end its permission. What was already added to the book stays. */
+export async function disconnect(db: DatabaseSync, email: string): Promise<{ told: boolean }> {
+  const all = saved(db), s = all.find((b) => b.email === email)
+  save(db, all.filter((b) => b !== s))
+  live.get(db)?.delete(email)
   if (!s) return { told: true }
   return { told: await ask('https://oauth2.googleapis.com/revoke', form({ token: s.refresh })).then((r) => r.ok, () => false) }
+}
+
+/** Forgets every mailbox of a book that is about to be deleted. */
+export async function disconnectAll(db: DatabaseSync) {
+  await Promise.all(saved(db).map((b) => disconnect(db, b.email)))
 }

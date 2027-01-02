@@ -24,26 +24,33 @@ function accountFor(db: DatabaseSync, last4: string | null) {
 }
 
 /**
- * Finds the same payment told the other way, so a mail and an SMS make one entry. The UPI reference settles it when both have one. Without
- * it, the account, amount and day have to agree, and each mail stands for one SMS, so two equal payments on a day stay two.
+ * Finds the same payment told another way: by a mail and an SMS, or by mails in two mailboxes. The UPI reference settles it when both have
+ * one. Without it, the account, amount and day have to agree, and between two mailboxes the wording too. Each way is counted by itself, so
+ * two equal payments on a day stay two.
  */
 function twinFinder(db: DatabaseSync) {
   const exact = db.prepare("SELECT id FROM inbox WHERE kind = 'entry' AND ref = ? AND amount = ? ORDER BY state = 'skipped', id")
-  const alike = db.prepare(`SELECT id, mail_id LIKE 'gmail:%' AS mailed FROM inbox WHERE kind = 'entry' AND amount = ? AND date BETWEEN date(?, '-1 day') AND date(?, '+1 day')
+  const alike = db.prepare(`SELECT id, iif(mail_id LIKE 'gmail:%', coalesce(box, ''), NULL) AS box, date, description FROM inbox WHERE kind = 'entry' AND amount = ? AND date BETWEEN date(?, '-1 day') AND date(?, '+1 day')
     AND (ref IS NULL OR ? IS NULL) AND (account_id = ? OR last4 LIKE '%' || ? OR ? LIKE '%' || last4) ORDER BY state = 'skipped', id`)
-  return (mailed: boolean, amount: number, date: string, last4: string | null, account: number | null, ref: string | null): number | null => {
-    const same = ref && exact.get(ref, amount)
+  return (box: string | null, e: { amount: number; date: string; description: string }, last4: string | null, account: number | null, ref: string | null): number | null => {
+    const same = ref && exact.get(ref, e.amount)
     if (same) return Number(same.id)
-    const rows = alike.all(amount, date, date, ref, account, last4, last4), theirs = rows.filter((r) => (r.mailed === 1) !== mailed)
-    return theirs.length > rows.length - theirs.length ? Number(theirs[0].id) : null
+    const ways = Map.groupBy(alike.all(e.amount, e.date, e.date, ref, account, last4, last4), (r) => r.box), own = ways.get(box) ?? []
+    for (const [other, rows] of ways) {
+      if (other === box) continue
+      const fits = (r: Row) => other === null || box === null || (r.date === e.date && r.description === e.description)
+      const theirs = rows.filter(fits)
+      if (theirs.length > own.filter(fits).length) return Number(theirs[0].id)
+    }
+    return null
   }
 }
 
 /** Reads mails into the inbox. Only what was found is kept, never the mail itself, and a mail read before is left alone. */
 export function takeMails(db: DatabaseSync, mails: Mail[]) {
   const known = db.prepare('SELECT 1 FROM inbox WHERE mail_id = ?')
-  const add = db.prepare(`INSERT INTO inbox (mail_id, kind, state, sender, subject, received_on, last4, account_id, date, description, amount, minimum, due_on, proven, ref)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const add = db.prepare(`INSERT INTO inbox (mail_id, kind, state, sender, subject, received_on, last4, account_id, date, description, amount, minimum, due_on, proven, ref, box)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
   const twin = twinFinder(db), surer = db.prepare('UPDATE inbox SET proven = max(coalesce(proven, 0), ?), account_id = coalesce(account_id, ?) WHERE id = ?')
   return atomically(db, () => {
     let found = 0
@@ -52,10 +59,10 @@ export function takeMails(db: DatabaseSync, mails: Mail[]) {
       if (!r) continue
       const entry = r.kind === 'entry' ? r : null, bill = r.kind === 'bill' ? r : null
       const account = accountFor(db, r.last4), ref = entry && referenceIn(mail.text)
-      const told = entry && twin(mail.id.startsWith('gmail:'), entry.amount, entry.date, r.last4, account, ref)
+      const told = entry && twin(mail.id.startsWith('gmail:') ? mail.box ?? '' : null, entry, r.last4, account, ref)
       // Kept as skipped, so it is not read again and counts as used.
       add.run(mail.id, r.kind, told ? 'skipped' : 'new', mail.from.slice(0, 200), mail.subject.slice(0, 200), mail.date, r.last4, account,
-        entry?.date ?? null, entry?.description ?? null, entry?.amount ?? bill?.total ?? null, bill?.minimum ?? null, bill?.dueOn ?? null, mail.proven ? 1 : 0, ref)
+        entry?.date ?? null, entry?.description ?? null, entry?.amount ?? bill?.total ?? null, bill?.minimum ?? null, bill?.dueOn ?? null, mail.proven ? 1 : 0, ref, mail.box ?? null)
       if (told) surer.run(mail.proven ? 1 : 0, account, told)
       else found++
     }

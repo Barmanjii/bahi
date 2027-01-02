@@ -85,11 +85,13 @@ export interface InboxItem {
   /** True for a mail in Gmail that can have its statement attached. */
   attached: boolean
 }
-/** The mailbox that a book reads. `ended` means Google wants the person to connect again. */
-export interface MailBox { email: string | null; readAt: number | null; ended: boolean
+/** One mailbox that a book reads. `ended` means Google wants the person to connect it again. */
+export interface MailBox { email: string; readAt: number | null; ended: boolean }
+/** Every mailbox that a book reads. */
+export interface Mailboxes { boxes: MailBox[]
   /** True when what the mails say goes into the book without asking. */
   auto: boolean
-  /** True when the app has no Google key of its own, so each person needs theirs. */
+  /** True once the key file from Google was chosen for this copy of Bahi. */
   hasKey: boolean
 }
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
@@ -156,7 +158,7 @@ export interface PatternView {
 }
 export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; planned: Planned[]; groupNames: Record<DueGroup, string>
   /** The groups a payment can be put in: the built-in ones, then the ones a person made. */
-  groups: string[]; loans: Loan[]; dues: Due[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
+  groups: string[]; loans: Loan[]; dues: Due[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: Mailboxes; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]
