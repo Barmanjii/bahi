@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -264,4 +264,15 @@ test('the Google key is set once by the owner, kept after a restart, and never g
   const now = await setup(again)
   assert.equal(now.mail.hasKey, true)
   assert.doesNotMatch(JSON.stringify(now), /made-up|googleusercontent/)
+})
+
+test('the files can only be read by the person who runs Bahi, and keep nothing of a removed app password', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-')), secret = 'madeupapppasswrd', me = fresh(folder, async () => {})()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  assert.equal((await me.call('PUT', 'login/sender', { email: 'asha@example.com', app_password: secret, old: PASS })).status, 200)
+  const login = join(folder, 'profiles', 'login.db')
+  assert.ok(readFileSync(login).includes(secret))
+  assert.equal((await me.call('DELETE', 'login/sender')).status, 200)
+  assert.ok(!readFileSync(login).includes(secret))
+  if (process.platform !== 'win32') for (const file of [login, join(folder, 'first-book.db'), join(folder, 'first-book.db-wal')]) assert.equal(statSync(file).mode & 0o777, 0o600)
 })

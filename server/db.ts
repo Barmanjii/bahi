@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { TEMPLATES } from '../shared/look.ts'
@@ -111,10 +111,16 @@ const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
   repeating: ['label TEXT'],
 }
 
+/** Lets only the person who runs Bahi read a file. Windows goes by the folder the file is in, and some disks keep no such rules. */
+export function keepPrivate(path: string) {
+  if (path !== ':memory:') try { chmodSync(path, 0o600) } catch { /* It opens all the same. */ }
+}
+
 /** Opens a book, creating it with a template's categories when it is new. */
 export function openLedger(path: string, template: Template = 'personal'): DatabaseSync {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(path)
+  keepPrivate(path)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;')
   const found = Number(db.prepare('PRAGMA user_version').get()!.user_version)
   if (found > VERSION) throw new Error('This ledger was made by a newer version of the app. Update the app to open it.')

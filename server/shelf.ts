@@ -25,7 +25,7 @@ export class Shelf {
   constructor(folder: string | null) {
     this.folder = folder
     if (!folder) return
-    mkdirSync(folder, { recursive: true })
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
     for (const file of readdirSync(folder)) {
       const id = file.replace(/\.db$/, '')
       if (file.endsWith('.db') && ID.test(id)) this.load(id)

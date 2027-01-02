@@ -83,6 +83,7 @@ export class DatabaseSync {
 }
 
 export const mkdirSync = () => undefined
+export const chmodSync = () => undefined
 export const readdirSync = (folder: string) => [...files.keys()].filter((p) => p.startsWith(`${folder}/`)).map((p) => p.slice(folder.length + 1))
 export const rmSync = (path: string) => { files.delete(path) }
 export const join = (...parts: string[]) => parts.join('/')
