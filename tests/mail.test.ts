@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { messagesIn, readMail } from '../server/mail.ts'
+import { messagesIn, readMail, referenceIn } from '../server/mail.ts'
 
 const read = (text: string, subject = 'Alert') => readMail({ subject, date: '2026-12-13', text })
 const entry = (amount: number, description: string, date = '2026-12-12', last4 = '4821') => ({ kind: 'entry', last4, date, amount, description })
@@ -24,6 +24,11 @@ const ALERTS: [string, ReturnType<typeof entry>][] = [
 
 test('alerts in the wordings that banks use are read', () => {
   for (const [text, expected] of ALERTS) assert.deepEqual(read(text), expected, text)
+})
+
+test('the UPI reference is found, and other long numbers are not taken for it', () => {
+  for (const text of ['UPI Ref. No.: 612345678901. Call 18001234567', 'UPI:612345678901', 'by UPI/P2M/612345678901/CITY METRO', 'Your UPI transaction reference number is 612345678901.']) assert.equal(referenceIn(text), '612345678901', text)
+  for (const text of ['Ref 6123456789012345', 'Call 180012345678', 'card 5299 XXXX XXXX 4821']) assert.equal(referenceIn(text), null, text)
 })
 
 test('a statement mail gives the bill', () => {

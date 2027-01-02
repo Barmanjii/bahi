@@ -435,7 +435,7 @@ test('a backup and a ledger file from version 1 still open', async () => {
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 12)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 13)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })

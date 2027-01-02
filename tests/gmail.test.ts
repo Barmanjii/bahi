@@ -146,6 +146,33 @@ test('payments go in by themselves only when asked to, for a known card, and a p
   assert.deepEqual((await call('GET', 'inbox')).json.map((i: any) => i.amount).sort(), [-4000, -5000, -25000].sort())
 })
 
+test('a payment told by mail and by SMS is one payment, whichever comes first', async () => {
+  const { call, connect } = server()
+  await connect()
+  await call('POST', 'accounts', { name: 'Gold card', kind: 'card', last4: '4821' })
+  const good = [{ name: 'Authentication-Results', value: 'mx.google.com; dkim=pass; dmarc=pass (p=REJECT) header.from=neem.bank.in' }]
+  const upi = (ref: string, n = 340) => `Rs.${n}.00 has been debited from account 4821 to VPA dosa@okbank DOSA CORNER on ${dmy}. Your UPI transaction reference number is ${ref}.`
+  const waiting = async () => (await call('GET', 'inbox')).json.map((i: any) => [i.amount, i.proven])
+
+  // The SMS first. The mail adds nothing but its proof. A second payment of the same amount has its own reference.
+  await call('POST', 'inbox', { text: upi('612345678901') })
+  google.messages = [message('a1', 'alerts@neem.bank.in', `<p>${upi('612345678901')}</p>`, good), message('a2', 'alerts@neem.bank.in', `<p>${upi('612345678902')}</p>`, good)]
+  await call('POST', 'gmail/read', {})
+  assert.deepEqual(await waiting(), [[-34000, true], [-34000, true]])
+  // The mail first, and already written in the book.
+  await call('PUT', 'gmail/auto', { auto: true })
+  assert.equal((await call('GET', 'transactions')).json.count, 2)
+  assert.equal((await call('POST', 'inbox', { text: `${upi('612345678902')} Call us.` })).status, 400)
+
+  // Without a reference, one mail stands for one SMS.
+  const sms = (shop: string) => ({ text: `Rs 75.00 spent on your card XX821 at ${shop} on ${dmy}.` })
+  google.messages.push(message('a3', 'alerts@neem.bank.in', spent('CHAI POINT', 75), good))
+  await call('POST', 'gmail/read', {})
+  assert.equal((await call('POST', 'inbox', sms('CHAI POINT'))).status, 400)
+  assert.deepEqual((await call('POST', 'inbox', sms('CHAI POINT PUNE'))).json, { found: 1 })
+  assert.equal((await call('GET', 'transactions')).json.count, 3)
+})
+
 test('when Google ends the connection the person is told, and disconnecting forgets the mailbox', async () => {
   const { call, connect, db } = server()
   await connect()
