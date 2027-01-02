@@ -5,7 +5,7 @@ import { iconFor } from '../../shared/icons.ts'
 import { loanStatus } from '../../shared/loan.ts'
 import type { Account, Line, MonthView, Transaction, YearView } from '../../shared/types.ts'
 import { CardCompare, limitUsed } from './cards.tsx'
-import { PaceChart, YearChart } from './charts.tsx'
+import { PaceChart, WentChart, YearChart } from './charts.tsx'
 import { DueList } from './dues.tsx'
 import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
@@ -114,12 +114,13 @@ export function MonthPage({ route }: { route: Route }) {
       {head}
       {running && <MailOffer />}
       <div className={`${threaded ? 'spread' : 'month-grid'}${running ? '' : ' alone-page'}`}>
-        <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
+        <div className="month-left"><article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
           <div className="sides">{threaded ? <>{outSide}{inSide}</> : <>{inSide}{outSide}</>}</div>
           {threaded ? <Leaf month={data.month} /> : (
             <div className={t.left < 0 ? 'balance short' : 'balance'}><span>{leftLabel}</span><strong><Money paise={Math.abs(t.left)} /></strong></div>
           )}
         </article>
+        <WentChart lines={[...data.spend, ...data.loan, ...data.invest]} month={month} /></div>
         {running && <DueList dues={setup.dues} />}
       </div>
     </>

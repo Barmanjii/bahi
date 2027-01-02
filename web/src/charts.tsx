@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { addMonths, daysIn } from '../../shared/dates.ts'
-import type { MonthView, YearView } from '../../shared/types.ts'
+import type { Line, MonthView, YearView } from '../../shared/types.ts'
 import { go, monthName, monthShort, rupees, short } from './lib.ts'
 
 /** The next round number for the top of an axis, whose half is round too. */
@@ -103,5 +103,38 @@ export function YearChart({ view }: { view: YearView }) {
         )}
       </div>
     </figure>
+  )
+}
+
+/** Where a month's money went, the biggest first, as bars or as a ring. */
+export function WentChart({ lines, month }: { lines: Line[]; month: string }) {
+  const [ring, setRing] = useState(() => localStorage.getItem('went-graph') === 'ring')
+  const [on, setOn] = useState<number | null>(null)
+  const sorted = lines.filter((l) => l.total > 0).toSorted((a, b) => b.total - a.total)
+  if (sorted.length < 2) return null
+  const rest = sorted.length > 7 ? sorted.slice(6) : []
+  const shown = [...sorted.slice(0, sorted.length - rest.length).map((l) => ({ name: l.name, total: l.total, id: l.categoryId })), ...(rest.length ? [{ name: `${rest.length} more`, total: rest.reduce((s, l) => s + l.total, 0), id: undefined }] : [])]
+  const all = shown.reduce((s, l) => s + l.total, 0), top = Math.max(...shown.map((l) => l.total))
+  const part = (v: number) => (v / all < 0.01 ? 'under 1%' : `${Math.round((v / all) * 100)}%`)
+  const R = 62, round = 2 * Math.PI * R
+  const choose = (v: boolean) => { localStorage.setItem('went-graph', v ? 'ring' : 'bars'); setRing(v) }
+  return (
+    <section className="chart went">
+      <header><h2>Where it went</h2><div className="switch" role="group" aria-label="Kind of graph"><button aria-pressed={!ring} onClick={() => choose(false)}>Bars</button><button aria-pressed={ring} onClick={() => choose(true)}>Ring</button></div></header>
+      <div className={ring ? 'ring' : undefined}>
+        {ring && <svg viewBox="0 0 160 160" aria-hidden="true">{shown.map((l, i) => {
+          const from = shown.slice(0, i).reduce((s, x) => s + x.total, 0) / all, size = (l.total / all) * round
+          return <circle key={l.name} data-shade={i} className={on === i ? 'on' : undefined} cx="80" cy="80" r={R} strokeDasharray={`${Math.max(1, size - 2)} ${round}`} transform={`rotate(${from * 360 - 90} 80 80)`} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)} />
+        })}<text x="80" y="76" textAnchor="middle">{on === null ? 'In all' : part(shown[on].total)}</text><text x="80" y="96" textAnchor="middle" className="big">{short(on === null ? all : shown[on].total)}</text></svg>}
+        <ul>{shown.map((l, i) => (
+          <li key={l.name} className={on === i ? 'on' : undefined} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)}>
+            {ring && <i className="dot" data-shade={i} />}
+            {l.id === undefined ? <span>{l.name}</span> : <button className="link" onClick={() => go('transactions', { month, category: String(l.id ?? 'none') })}>{l.name}</button>}
+            <small>{part(l.total)}</small><b>{rupees(l.total)}</b>
+            {!ring && <span className="bar"><i style={{ width: `${(l.total / top) * 100}%` }} /></span>}
+          </li>
+        ))}</ul>
+      </div>
+    </section>
   )
 }
