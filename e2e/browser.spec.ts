@@ -23,7 +23,10 @@ test('the demo without a server works, keeps changes in the browser, and can sta
   await page.getByRole('button', { name: 'Export everything' }).click()
   expect((await file).suggestedFilename()).toMatch(/^bahi-home-.*\.json$/)
 
+  // The page reloads itself. Going on before that would send it back to where it was.
+  const reloaded = page.waitForEvent('load')
   await page.getByRole('button', { name: 'Start again' }).click()
+  await reloaded
   await page.goto('/#/transactions')
   await expect(page.locator('.entries li').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Bus pass' })).toHaveCount(0)
