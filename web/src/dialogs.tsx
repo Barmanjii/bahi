@@ -71,12 +71,12 @@ export async function attempt(work: () => Promise<unknown>, say: (t: string) => 
   try { await work(); return true } catch (e) { say((e as Error).message); return false }
 }
 
-/** Does something, then refreshes the page and says it is done, or says why it failed. */
+/** Does something, then refreshes the page and says it is done, with a way back when there is one, or says why it failed. */
 export function useAct() {
   const { changed, say } = useLedger()
-  return async (work: () => Promise<unknown>, done: string) => {
+  return async (work: () => Promise<unknown>, done: string, undo?: () => void) => {
     const worked = await attempt(work, say)
-    if (worked) { changed(); say(done) }
+    if (worked) { changed(); say(done, undefined, undo) }
     return worked
   }
 }

@@ -7,7 +7,7 @@ import { WritingPen } from './book.tsx'
 import type { Writing } from './book.tsx'
 import { rupees, toPaise } from './lib.ts'
 
-export interface Ledger { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void>; setup: Setup; version: number; changed: () => void; say: (text: string, writing?: Writing) => void; open: (dialog: ReactNode) => void; close: () => void }
+export interface Ledger { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void>; setup: Setup; version: number; changed: () => void; say: (text: string, writing?: Writing, undo?: () => void) => void; open: (dialog: ReactNode) => void; close: () => void }
 export const LedgerContext = createContext<Ledger>(null!)
 export const useLedger = () => useContext(LedgerContext)
 

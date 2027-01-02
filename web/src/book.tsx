@@ -57,12 +57,12 @@ export function WritingPen({ inside, kind }: { inside: RefObject<HTMLElement | n
 
 /** What the pen writes on the slip: who it was, and how much. */
 export interface Writing { name: string; amount?: number; icon?: IconName }
-export interface Note { id: number; text: string; writing?: Writing }
+export interface Note { id: number; text: string; writing?: Writing; undo?: () => void }
 
 /** The line at the foot of the page that says what just happened. New entries are written out by the pen. */
 export function Slip({ note, kind }: { note: Note; kind: Kind }) {
   const { writing, text } = note
-  if (!writing) return <p className="slip">{text}</p>
+  if (!writing) return <p className="slip">{text}{note.undo && <button className="link" onClick={note.undo}>Undo</button>}</p>
   return (
     <p className="slip written">
       <span className="slip-kind">{text}</span>

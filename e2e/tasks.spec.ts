@@ -363,6 +363,10 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
   await expect(row(bakery)).toHaveCount(0)
   await row(florist).getByRole('button', { name: 'Skip' }).click()
   await expect(row(florist)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(row(florist)).toBeVisible()
+  await row(florist).getByRole('button', { name: 'Skip' }).click()
+  await expect(row(florist)).toHaveCount(0)
   await page.locator('.inbox section').filter({ hasText: `Ending ${digits}` }).getByLabel('Which one is it?').selectOption({ label: 'Highway Fuel Card' })
   await expect(page.getByLabel(`Category for ${tailor}`)).toBeVisible()
 

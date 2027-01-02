@@ -69,7 +69,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const { data: setup, error } = useData<Setup>('setup', version)
   const changed = useCallback(() => setVersion((v) => v + 1), [])
-  const say = useCallback((text: string, writing?: Writing) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), 5000) }, [])
+  const say = useCallback((text: string, writing?: Writing, undo?: () => void) => { setNote((n) => ({ id: (n?.id ?? 0) + 1, text, writing, undo: undo && (() => { setNote(null); undo() }) })); clearTimeout(timer.current); timer.current = setTimeout(() => setNote(null), undo ? 12000 : 5000) }, [])
   const close = useCallback(() => setDialog(null), [])
   const mail = useMail(setup?.mail, changed)
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])

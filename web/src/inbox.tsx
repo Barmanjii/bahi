@@ -221,14 +221,16 @@ export function ToCheck() {
   const reading = Object.entries(progress).map(([email, text]) => <p key={email} className="reading" role="status">{email}: {text}</p>)
   if (!data?.length) return reading.length ? <div className="to-check">{reading}</div> : null
   const categoryOf = (i: InboxItem) => (i.id in picked ? picked[i.id] : i.categoryId)
-  const leave = async (items: InboxItem[], work: () => Promise<unknown>, done: string) => {
+  const leave = async (items: InboxItem[], work: () => Promise<unknown>, done: string, back = false) => {
     setGoing(new Set(items.map((i) => i.id)))
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise((r) => setTimeout(r, 220))
-    await act(work, done)
+    await act(work, done, back ? () => void act(() => api('inbox/back', 'POST', { ids: items.map((i) => i.id) }), items.length === 1 ? 'Put back' : `${items.length} put back`) : undefined)
     setGoing(new Set())
   }
-  const add = (items: InboxItem[], again = false) => leave(items, () => api('inbox/add', 'POST', { items: items.map((i) => ({ id: i.id, categoryId: categoryOf(i), again })) }), items.length === 1 && (again || !items[0].have) ? 'Written in your book' : `${items.length} done`)
-  const skip = (items: InboxItem[]) => leave(items, () => api('inbox/skip', 'POST', { ids: items.map((i) => i.id) }), items.length === 1 ? 'Skipped' : `${items.length} skipped`)
+  // Ones that match an entry already in the book are only cleared, so they can come back. One that was written cannot.
+  const clearing = (items: InboxItem[], again: boolean) => !again && items.every((i) => i.have !== null)
+  const add = (items: InboxItem[], again = false) => leave(items, () => api('inbox/add', 'POST', { items: items.map((i) => ({ id: i.id, categoryId: categoryOf(i), again })) }), clearing(items, again) ? (items.length === 1 ? 'Cleared' : `${items.length} cleared`) : items.length === 1 ? 'Written in your book' : `${items.length} done`, clearing(items, again))
+  const skip = (items: InboxItem[]) => leave(items, () => api('inbox/skip', 'POST', { ids: items.map((i) => i.id) }), items.length === 1 ? 'Skipped' : `${items.length} skipped`, true)
 
   const found = data.filter((i) => i.kind !== 'unread')
   const fresh = found.filter((i) => i.accountId !== null && i.have === null), same = found.filter((i) => i.accountId !== null && i.have !== null)
