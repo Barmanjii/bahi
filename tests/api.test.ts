@@ -349,6 +349,11 @@ test('a group can have any name, is picked from the name when none is given, and
   assert.equal((await b.call('POST', '/api/restore', (await a.call('GET', '/api/export')).json)).status, 200)
   assert.deepEqual(await rows(b.call), now)
   assert.deepEqual((await b.call('GET', '/api/setup')).json.groups, ['Subscriptions', 'Rent and bills', 'Future', 'Children', 'Mine'])
+
+  // The name a person gave wins over the built-in word for another group.
+  await a.call('PUT', '/api/groups', { from: 'Future', to: 'Bill' })
+  await pay('Banyan Fund', 'Bill')
+  assert.deepEqual((await rows(a.call)).at(-1), ['Banyan Fund', 'sip', 'Bill'])
 })
 
 test('demo data fills every screen', async () => {

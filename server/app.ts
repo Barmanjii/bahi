@@ -65,7 +65,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   /** The kind and own name of the group that was asked for. A built-in one has no own name, and blank picks one from the payment's name. */
   const groupOf = (b: Body, name: string, before?: Group): [Group, string | null] => {
     const asked = maybe(b, 'group', () => read.text(b, 'group', 'The group', 40)), names = views.groupNames(db), same = (x: string) => x.toLowerCase() === asked?.toLowerCase()
-    const kind = (Object.keys(GROUPS) as Group[]).find((k) => [k, GROUPS[k], names[k]].some(same))
+    const kinds = Object.keys(GROUPS) as Group[], kind = kinds.find((k) => same(names[k])) ?? kinds.find((k) => same(k) || same(GROUPS[k]))
     if (!asked || kind) return [kind ?? guessGroup(name, null, null), null]
     return [before ?? guessGroup(`${name} ${asked}`, null, null), views.groups(db).find(same) ?? asked]
   }
