@@ -17,7 +17,7 @@ npm run demo           # http://localhost:4321 with sample data
 
 - Never add real financial data anywhere, including tests, screenshots and commit messages.
 - Money is an integer number of paise. Dates are `YYYY-MM-DD` strings, months are `YYYY-MM`.
-- The server listens on `127.0.0.1` only. Do not add an option to change that.
+- The server listens on `127.0.0.1` only. Do not add an option to change that. Other devices come in through `BAHI_URL`, which needs HTTPS and the login.
 - No outbound requests, analytics, remote fonts or remote images. The one exception is `server/gmail.ts`, which talks to Google after a person connects Gmail.
 - Do not add a dependency when Node, React or the browser already covers the need.
 - API route segments use `snake_case`. Writes accept JSON only.

@@ -21,13 +21,26 @@ export function readText(b: Body, key: string, label: string, max = 200): string
   return v
 }
 
+/** A second address, such as https://bahi.example.net, that a program on this computer passes on to Bahi. It only works while `open` is true. */
+export interface Outside { address: URL; open: () => boolean }
+
+/** Reads that second address. Only HTTPS will do, because passwords and balances travel over it. */
+export function readAddress(text: string): URL {
+  const url = URL.canParse(text) ? new URL(text) : null
+  if (!url || url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.username || LOCAL.has(url.hostname)) throw new Error('BAHI_URL must be an address such as https://bahi.example.net, with https and nothing after the name.')
+  return url
+}
+
 /** Keeps other websites and other computers out, and turns errors into readable JSON. */
-export function protect(app: Hono) {
+export function protect(app: Hono, outside?: Outside | null, login?: () => boolean) {
   app.use(async (c, next) => {
-    const host = (c.req.header('host') ?? '').replace(/:\d+$/, '')
-    if (!LOCAL.has(host)) throw new HTTPException(403, { message: 'Open this app from its own computer.' })
+    const host = c.req.header('host') ?? '', away = outside?.address.host === host.toLowerCase()
+    if (away && !outside!.open()) throw new HTTPException(403, { message: 'Turn on the login first, on the computer that runs Bahi, under Settings.' })
+    // A proxy can hide the outside address. What it adds gives it away, and without a login nobody may come in that way.
+    if (login && !login() && ['x-forwarded-for', 'x-forwarded-host', 'forwarded'].some((h) => c.req.header(h))) throw new HTTPException(403, { message: 'Turn on the login first, on the computer that runs Bahi, under Settings.' })
+    if (!away && !LOCAL.has(host.replace(/:\d+$/, ''))) throw new HTTPException(403, { message: 'Open this app from its own computer.' })
     const origin = c.req.header('origin')
-    if (origin && !(URL.canParse(origin) && LOCAL.has(new URL(origin).hostname))) throw new HTTPException(403, { message: 'Blocked: request came from another site.' })
+    if (origin && !(away ? origin === outside!.address.origin : URL.canParse(origin) && LOCAL.has(new URL(origin).hostname))) throw new HTTPException(403, { message: 'Blocked: request came from another site.' })
     if (c.req.header('sec-fetch-site') === 'cross-site' && c.req.path.startsWith('/api')) throw new HTTPException(403, { message: 'Blocked: request came from another site.' })
     if (!['GET', 'HEAD'].includes(c.req.method) && !c.req.header('content-type')?.startsWith('application/json')) throw new HTTPException(415, { message: 'Send JSON.' })
     await next()
