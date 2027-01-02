@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { disconnect, finishConnect } from './gmail.ts'
+import { disconnectAll, finishConnect } from './gmail.ts'
 import { readLook, TEMPLATES } from '../shared/look.ts'
 import type { Template } from '../shared/look.ts'
 import { bad, protect, readBody, readText } from './http.ts'
@@ -34,7 +34,7 @@ export function buildServer(shelf: Shelf): Hono {
     const books = shelf.list()
     if (books.length === 1) throw bad('This is your only book. Make another one before deleting it.')
     if ((await readBody(c)).confirm !== books.find((b) => b.id === id)!.name) throw bad('Type the name of the book to confirm.')
-    await disconnect(find(id).db)
+    await disconnectAll(find(id).db)
     shelf.remove(id)
     return c.json({ ok: true })
   })

@@ -11,7 +11,7 @@ import { PLAIN_LOOK } from '../shared/look.ts'
 import type { Profile } from '../shared/types.ts'
 import { buildServer } from './books.ts'
 import { keepPrivate } from './db.ts'
-import { disconnect, readKey, setKey } from './gmail.ts'
+import { disconnectAll, readKey, setKey } from './gmail.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { isEmail, sendByGmail } from './post.ts'
@@ -253,7 +253,7 @@ export class Profiles {
   async remove(profile: Profile) {
     this.serverOf(profile)
     const { shelf } = this.servers.get(profile.id)!
-    for (const book of shelf.list()) { await disconnect(shelf.get(book.id)!.db); shelf.remove(book.id) }
+    for (const book of shelf.list()) { await disconnectAll(shelf.get(book.id)!.db); shelf.remove(book.id) }
     this.servers.delete(profile.id)
     this.openDb().prepare('DELETE FROM profiles WHERE id = ?').run(profile.id)
     const folder = this.folderOf(profile.id)

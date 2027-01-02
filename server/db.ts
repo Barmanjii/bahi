@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS inbox (
   id INTEGER PRIMARY KEY, mail_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('entry','bill','unread')),
   state TEXT NOT NULL CHECK (state IN ('new','added','skipped')), sender TEXT NOT NULL, subject TEXT NOT NULL, received_on TEXT NOT NULL,
   last4 TEXT, account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL, date TEXT, description TEXT, amount INTEGER, minimum INTEGER, due_on TEXT,
-  transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL, proven INTEGER, ref TEXT);
+  transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL, proven INTEGER, ref TEXT, box TEXT);
 `
 
 /** Every table that a backup holds, with the ones that point at others first. */
@@ -96,7 +96,7 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 13
+export const VERSION = 14
 
 /** Tables that older backups do not have, with the version that brought them. */
 export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7, planned: 9, group_names: 11 }
@@ -106,7 +106,7 @@ const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
   categories: ['early INTEGER', 'icon TEXT'],
   loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
   policies: ['whose TEXT', 'nominee TEXT'],
-  inbox: ['proven INTEGER', 'ref TEXT'],
+  inbox: ['proven INTEGER', 'ref TEXT', 'box TEXT'],
   planned: ['label TEXT'],
   repeating: ['label TEXT'],
 }
@@ -130,6 +130,8 @@ export function openLedger(path: string, template: Template = 'personal'): Datab
       const have = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => String(c.name))
       for (const column of columns) if (!have.includes(column.split(' ')[0])) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`)
     }
+    // Before version 14 a book had one mailbox at most, so every mail came from that one.
+    if (found < 14) db.prepare("UPDATE inbox SET box = (SELECT json_extract(value, '$.email') FROM settings WHERE key = 'gmail') WHERE mail_id LIKE 'gmail:%'").run()
   }
   db.exec(`PRAGMA user_version = ${VERSION}`)
   if (!readSetting(db, 'template')) {

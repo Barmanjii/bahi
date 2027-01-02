@@ -447,3 +447,20 @@ test('choose an icon for a category', async ({ page }) => {
   await page.getByRole('button', { name }).click()
   await expect(dialog(page).getByRole('radio', { name: 'paw' })).toBeChecked()
 })
+
+test('several mailboxes are listed, each read by itself, with a way to add one more', async ({ page }, info) => {
+  const boxes = ['asha@example.com', 'asha.cards@example.com', 'home.bills@example.com'].map((email, i) => ({ email, readAt: i ? Date.now() : null, ended: i === 2 })), read: string[] = []
+  await page.route('**/api/book/*/setup', async (r) => { const answer = await r.fetch(); await r.fulfill({ response: answer, json: { ...await answer.json(), mail: { boxes, auto: false, hasKey: true } } }) })
+  await page.route('**/gmail/read', (r) => { read.push(r.request().postDataJSON().email); return r.fulfill({ json: { found: 0, left: 0, total: 0, wait: 0 } }) })
+  await page.goto('/#/inbox')
+  const list = page.getByRole('region', { name: 'Gmail' })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await expect.poll(() => read).toEqual([boxes[0].email])
+  await list.getByRole('listitem').nth(1).getByRole('button', { name: 'Read now' }).click()
+  await expect.poll(() => read).toEqual([boxes[0].email, boxes[1].email])
+  await expect(list.getByRole('listitem').nth(2)).toContainText('ended the connection')
+  await expect(list.getByRole('button', { name: 'Connect again' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('mailboxes.png') })
+  await list.getByRole('button', { name: 'Add another Gmail' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})

@@ -13,7 +13,7 @@ import type { Group } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
-import { attachedPdf, disconnect, readGmail, setAuto, startConnect } from './gmail.ts'
+import { attachedPdf, disconnect, disconnectAll, readGmail, setAuto, startConnect } from './gmail.ts'
 import { aboutFile, accountFinder, readLoans, readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
 import { messagesIn } from './mail.ts'
@@ -374,14 +374,14 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     const b = await readBody(c)
     return c.json({ url: startConnect(db, c.req.header('host')!, Number(read.oneOf(b, 'days', ['30', '90', '365'], 'How far back to read'))) })
   })
-  app.post('/api/gmail/read', async (c) => c.json(await readGmail(db)))
+  app.post('/api/gmail/read', async (c) => c.json(await readGmail(db, read.text(await readBody(c), 'email', 'The mailbox', 320))))
   app.put('/api/gmail/auto', async (c) => { setAuto(db, (await readBody(c)).auto === true); return c.json({ ok: true }) })
   app.get('/api/inbox/:id/pdf', async (c) => {
     const row = db.prepare("SELECT mail_id FROM inbox WHERE id = ? AND mail_id LIKE 'gmail:%'").get(idOf(c))
     if (!row) throw bad('That mail did not come from Gmail.')
     return c.json(await attachedPdf(db, String(row.mail_id)))
   })
-  app.delete('/api/gmail', async (c) => c.json(await disconnect(db)))
+  app.delete('/api/gmail', async (c) => c.json(await disconnect(db, read.text(await readBody(c), 'email', 'The mailbox', 320))))
   app.post('/api/inbox/add', async (c) => {
     const b = await readBody(c)
     if (!Array.isArray(b.items) || b.items.length > 5000) throw bad('Choose what to add.')
@@ -429,7 +429,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   })
   app.post('/api/delete_everything', async (c) => {
     if ((await readBody(c)).confirm !== 'delete') throw bad('Type delete to confirm.')
-    await disconnect(db)
+    await disconnectAll(db)
     atomically(db, () => { for (const t of TABLES) db.exec(`DELETE FROM ${t}`) })
     db.exec('VACUUM')
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
