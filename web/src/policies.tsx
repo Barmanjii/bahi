@@ -24,7 +24,7 @@ function PolicyCard({ policy: p }: { policy: Policy }) {
   const details = [['Insurer', p.insurer], ['Nominee', p.nominee], ['Cover ends', p.endsOn && day(p.endsOn, setup.today)]] as const
   return (
     <article className="loan policy">
-      <header><Sticker icon={PICTURE[p.kind]} /><div><h2>{p.name}</h2>{p.covers && <p>{p.covers}</p>}</div><span className="tag">{p.whose === 'both' ? 'Mine and family' : WHOSE[p.whose]}</span></header>
+      <header><Sticker icon={PICTURE[p.kind]} /><div><h2>{p.name}</h2><p>{[TYPES[p.kind], p.covers].filter(Boolean).join(', ')}</p></div><span className="tag">{p.whose === 'both' ? 'Mine and family' : WHOSE[p.whose]}</span></header>
       <p className="loan-left">{p.cover !== null ? <><Money paise={p.cover} /> <span>cover</span></> : <span>Cover not added</span>}</p>
       <p><b><Money paise={p.premium} /></b> {EVERY[p.every].toLowerCase()}</p>
       {ended ? <Problem text={`This cover ended on ${day(p.endsOn!, setup.today)}.`} />
@@ -85,10 +85,7 @@ export function InsurancePage({ route }: { route: Route }) {
           })}</ul></section>
           <PremiumMonths policies={live} />
         </div>
-        {(Object.keys(TYPES) as Policy['kind'][]).map((kind) => {
-          const rows = shown.filter((p) => p.kind === kind)
-          return rows.length > 0 && <section key={kind} className="block"><h2>{TYPES[kind]}</h2><div className="loans">{rows.map((p) => <PolicyCard key={p.id} policy={p} />)}</div></section>
-        })}
+        <div className="loans">{(Object.keys(TYPES) as Policy['kind'][]).flatMap((kind) => shown.filter((p) => p.kind === kind)).map((p) => <PolicyCard key={p.id} policy={p} />)}</div>
       </>}
     </>
   )

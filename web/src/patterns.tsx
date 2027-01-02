@@ -40,23 +40,40 @@ export function PatternsPage() {
     <>
       <PageHead title="Spend less" label={picked.length ? 'You would keep, every year' : 'Within reach, every year'} figure={total(picked.length ? picked : data.cuts)}
         facts={picked.length ? [['Picked', `${picked.length} of ${data.cuts.length}`], ['A month', rupees(Math.round(total(picked) / 12))]] : []} />
-      <section className="block paper">
-        <h2>What you could cut</h2>
-        {data.cuts.length === 0 ? <p className="hint">Nothing stands out in {span}. Subscriptions and habits that cost more than before show up here.</p> : <>
-          <p className="hint">Tick what you are willing to change and see what it adds up to. Nothing is cancelled from here.</p>
-          <ul className="cuts">{data.cuts.map((c) => {
-            const { title, about } = words(c)
-            return (
-              <li key={c.key}>
-                <input type="checkbox" id={c.key} checked={isPicked(c)} onChange={(e) => pick(c, e.target.checked)} />
-                {sticker(c.name, c.categoryId)}
-                <label htmlFor={c.key}><b>{title}</b><small>{about}</small></label>
-                <span className="keep"><Money paise={c.saves} /><small>a year</small></span>
-              </li>
-            )
-          })}</ul>
-        </>}
-      </section>
+      <div className="columns">
+        <section className="block paper">
+          <h2>What you could cut</h2>
+          {data.cuts.length === 0 ? <p className="hint">Nothing stands out in {span}. Subscriptions and habits that cost more than before show up here.</p> : <>
+            <p className="hint">Tick what you are willing to change and see what it adds up to. Nothing is cancelled from here.</p>
+            <ul className="cuts">{data.cuts.map((c) => {
+              const { title, about } = words(c)
+              return (
+                <li key={c.key}>
+                  <input type="checkbox" id={c.key} checked={isPicked(c)} onChange={(e) => pick(c, e.target.checked)} />
+                  {sticker(c.name, c.categoryId)}
+                  <label htmlFor={c.key}><b>{title}</b><small>{about}</small></label>
+                  <span className="keep"><Money paise={c.saves} /><small>a year</small></span>
+                </li>
+              )
+            })}</ul>
+          </>}
+        </section>
+        <div>
+          <section className="block paper">
+            <h2>Where it goes</h2>
+            <ul className="places">{data.places.map((p) => (
+              <li key={p.merchant}>{sticker(p.merchant, p.categoryId)}<span className="who"><button className="bare" onClick={() => go('transactions', { q: p.merchant })}>{p.merchant}</button><small>{p.times} {p.times === 1 ? 'time' : 'times'}</small></span><Money paise={p.total} /></li>
+            ))}</ul>
+          </section>
+          <section className="block paper week">
+            <h2>{FULL[dear]} cost the most</h2>
+            <p className="hint">What an average day costs, without repeating charges and rare big ones.</p>
+            <div className="bill-bars" role="img" aria-label={DAYS.map((d, i) => `${d} ${rupees(data.week[i])}`).join(', ')}>{data.week.map((n, i) => (
+              <div key={i} className={i === dear ? 'dear' : undefined} aria-hidden="true"><span><small>{short(n)}</small><i style={{ height: `${(n / top) * 110}px` }} /></span>{DAYS[i]}</div>
+            ))}</div>
+          </section>
+        </div>
+      </div>
       <section className="block paper">
         <h2>Month by month</h2>
         <p className="hint">{span}. The last three months are compared with the three before.</p>
@@ -71,21 +88,6 @@ export function PatternsPage() {
           )
         })}</ul>
       </section>
-      <div className="pair">
-        <section className="block paper week">
-          <h2>{FULL[dear]} cost the most</h2>
-          <p className="hint">What an average day costs, without repeating charges and rare big ones.</p>
-          <div className="bill-bars" role="img" aria-label={DAYS.map((d, i) => `${d} ${rupees(data.week[i])}`).join(', ')}>{data.week.map((n, i) => (
-            <div key={i} className={i === dear ? 'dear' : undefined} aria-hidden="true"><span><small>{short(n)}</small><i style={{ height: `${(n / top) * 110}px` }} /></span>{DAYS[i]}</div>
-          ))}</div>
-        </section>
-        <section className="block paper">
-          <h2>Where it goes</h2>
-          <ul className="places">{data.places.map((p) => (
-            <li key={p.merchant}>{sticker(p.merchant, p.categoryId)}<span className="who"><button className="bare" onClick={() => go('transactions', { q: p.merchant })}>{p.merchant}</button><small>{p.times} {p.times === 1 ? 'time' : 'times'}</small></span><Money paise={p.total} /></li>
-          ))}</ul>
-        </section>
-      </div>
     </>
   )
 }

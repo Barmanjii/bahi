@@ -156,7 +156,7 @@ export interface PatternView {
 }
 export interface Setup { accounts: Account[]; categories: Category[]; bills: Bill[]; cards: CardFacts[]; policies: Policy[]; planned: Planned[]; groupNames: Record<DueGroup, string>
   /** The groups a payment can be put in: the built-in ones, then the ones a person made. */
-  groups: string[]; loans: Loan[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
+  groups: string[]; loans: Loan[]; dues: Due[]; imports: ImportedFile[]; today: string; demo: boolean; waiting: number; mail: MailBox; months: string[] }
 export interface ImportPreview {
   columns: string[]; mapping: Mapping; rows: { date: string; description: string; amount: number; account: string | null; category: string | null }[]
   total: number; skipped: { line: number; why: string }[]

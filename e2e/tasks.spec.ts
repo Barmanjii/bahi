@@ -148,7 +148,7 @@ test('a card bill can be added, paid and reopened', async ({ page }) => {
 
 test('a card page shows what each bill was spent on', async ({ page }) => {
   await open(page, 'accounts')
-  await page.getByRole('link', { name: 'Marigold Rewards Card' }).click()
+  await page.getByRole('link', { name: /^Marigold Rewards Card/ }).click()
   const bill = page.getByRole('region', { name: 'Bill' }), bars = page.getByRole('group', { name: 'Bills' }).getByRole('button')
   await expect(bill).toContainText('Spent on')
   const newest = await bill.getByRole('heading', { level: 2 }).textContent()

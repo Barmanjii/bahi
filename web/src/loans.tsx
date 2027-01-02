@@ -98,8 +98,8 @@ export function LoansPage() {
         {owed.length > 0 && <LoansThread loans={owed} />}
       </PageHead>
       {setup.loans.length === 0 && <Empty title="No loans added"><p>Add bank loans, EMIs, and money borrowed from or lent to friends. You will see what is left, when it ends, and what paying extra saves.</p></Empty>}
-      {owed.length > 0 && <section className="block"><h2>You owe</h2><div className="loans">{owed.map((l) => <LoanCard key={l.id} loan={l} />)}</div><p className="hint">Every EMI due up to today is taken as paid.</p></section>}
-      {lent.length > 0 && <section className="block"><h2>Owed to you</h2><div className="loans">{lent.map((l) => <LoanCard key={l.id} loan={l} />)}</div></section>}
+      <div className="loans">{[...owed, ...lent].map((l) => <LoanCard key={l.id} loan={l} />)}</div>
+      {owed.length > 0 && <p className="hint">Every EMI due up to today is taken as paid.</p>}
     </>
   )
 }

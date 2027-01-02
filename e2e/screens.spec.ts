@@ -19,3 +19,17 @@ test('links under a group leave room for a finger', async ({ page, isMobile }) =
   await page.goto('/#/repeating')
   for (const name of ['Add to this group', 'Rename']) expect((await page.getByRole('button', { name }).first().boundingBox())!.height).toBeGreaterThanOrEqual(40)
 })
+
+test('a laptop screen shows what is next to pay in the menu, and wide pages use both columns', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 730 })
+  await page.goto('/#/settings')
+  const next = page.getByRole('link', { name: /Coming up/ })
+  await expect(next).toBeVisible()
+  const first = await next.locator('> span').first().boundingBox(), buttons = await page.getByRole('button', { name: 'Add statement' }).first().boundingBox()
+  expect(first!.y + first!.height).toBeLessThanOrEqual(buttons!.y)
+  const [left, right] = await Promise.all(['Categories and monthly limits', 'Your data'].map((name) => page.getByRole('heading', { name }).boundingBox()))
+  expect(right!.x).toBeGreaterThan(left!.x + 300)
+  // Too low a window has no room, so nothing is shown half.
+  await page.setViewportSize({ width: 1100, height: 500 })
+  await expect(next).toBeHidden()
+})
