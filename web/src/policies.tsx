@@ -3,6 +3,7 @@ import { daysBetween } from '../../shared/dates.ts'
 import type { IconName } from '../../shared/icons.ts'
 import { aYear, premiumsAhead } from '../../shared/policies.ts'
 import type { Policy, Whose } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { GroupPicker } from './groups.tsx'
@@ -39,9 +40,9 @@ function PolicyCard({ policy: p }: { policy: Policy }) {
       <dl className="facts">{details.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {p.note && <p className="policy-note">{p.note}</p>}
       <p className="row-actions">
-        {!ended && p.dueOn && <button onClick={() => act(() => api(`policies/${p.id}/paid`, 'POST', { dueOn: p.dueOn }), 'Premium marked as paid')}>Mark paid</button>}
-        <button onClick={() => open(<EditPolicy policy={p} />)}>Edit</button>
-        {sure ? <button className="danger" onClick={() => act(() => api(`policies/${p.id}`, 'DELETE'), 'Policy deleted')}>Yes, delete this policy</button> : <button className="danger" onClick={() => setSure(true)}>Delete</button>}
+        {!ended && p.dueOn && <button onClick={() => act(() => api(`policies/${p.id}/paid`, 'POST', { dueOn: p.dueOn }), 'Premium marked as paid')}><Mark name="tick" />Mark paid</button>}
+        <button onClick={() => open(<EditPolicy policy={p} />)}><Mark name="edit" />Edit</button>
+        {sure ? <button className="danger" onClick={() => act(() => api(`policies/${p.id}`, 'DELETE'), 'Policy deleted')}>Yes, delete this policy</button> : <button className="danger" onClick={() => setSure(true)}><Mark name="remove" />Delete</button>}
       </p>
     </article>
   )
@@ -75,7 +76,7 @@ export function InsurancePage({ route }: { route: Route }) {
       <PageHead title="Insurance" label="Premiums in a year" figure={live.length ? Math.round(live.reduce((s, p) => s + aYear(p), 0)) : null}
         tools={<div className="head-tools">
           {setup.policies.length > 0 && <div className="switch" role="group" aria-label="Whose">{(['all', 'mine', 'family'] as const).map((w) => <button key={w} aria-pressed={who === w} onClick={() => go('insurance', { for: w === 'all' ? null : w })}>{w === 'all' ? 'All' : WHOSE[w]}</button>)}</div>}
-          <button className="primary" onClick={add}>Add a policy</button>
+          <button className="primary" onClick={add}><Mark name="add" />Add a policy</button>
         </div>} />
       {setup.policies.length === 0 ? <Empty title="No policies added"><p>Add your vehicle, health and life policies, and your family's. Each premium shows up on the Month page 31 days before it is due, and the claim number is here when you need it.</p></Empty> : <>
         <div className="covers">

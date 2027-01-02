@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { iconFor } from '../../shared/icons.ts'
 import { closeEarly, loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Loan } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { AddPayment, EditLoan, ImportLoans, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { api, day, monthName, rupees } from './lib.ts'
@@ -79,9 +80,9 @@ function LoanCard({ loan }: { loan: Loan }) {
       )}
       {loan.payments.length > 0 && <details><summary>{loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payments' : 'Payments'} ({rupees(repaid)})</summary><ul className="simple">{loan.payments.map((p) => <li key={p.id}><span>{day(p.date, setup.today)}</span><Money paise={p.amount} /><button className="link" onClick={() => act(() => api(`loan_payments/${p.id}`, 'DELETE'), 'Payment removed')}>Remove</button></li>)}</ul></details>}
       <p className="row-actions">
-        <button onClick={() => open(<AddPayment loanId={loan.id} title={loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payment' : 'Payment'} />)}>{loan.direction === 'lent' ? 'Add money returned' : terms ? 'Add extra payment' : 'Add payment'}</button>
-        <button onClick={() => open(<EditLoan loan={loan} />)}>Edit</button>
-        {sure ? <button className="danger" onClick={() => act(() => api(`loans/${loan.id}`, 'DELETE'), 'Loan deleted')}>Yes, delete this loan</button> : <button className="danger" onClick={() => setSure(true)}>Delete</button>}
+        <button onClick={() => open(<AddPayment loanId={loan.id} title={loan.direction === 'lent' ? 'Money returned' : terms ? 'Extra payment' : 'Payment'} />)}><Mark name="add" />{loan.direction === 'lent' ? 'Add money returned' : terms ? 'Add extra payment' : 'Add payment'}</button>
+        <button onClick={() => open(<EditLoan loan={loan} />)}><Mark name="edit" />Edit</button>
+        {sure ? <button className="danger" onClick={() => act(() => api(`loans/${loan.id}`, 'DELETE'), 'Loan deleted')}>Yes, delete this loan</button> : <button className="danger" onClick={() => setSure(true)}><Mark name="remove" />Delete</button>}
       </p>
     </article>
   )
@@ -93,7 +94,7 @@ export function LoansPage() {
   const owed = setup.loans.filter((l) => l.direction === 'borrowed'), lent = setup.loans.filter((l) => l.direction === 'lent')
   return (
     <>
-      <PageHead title="Loans" tools={<div className="head-tools"><button onClick={() => open(<ImportLoans />)}>Load a file</button><button className="primary" onClick={() => open(<EditLoan />)}>Add a loan</button></div>} label="Left to repay" figure={owed.length ? loans : null}
+      <PageHead title="Loans" tools={<div className="head-tools"><button onClick={() => open(<ImportLoans />)}><Mark name="file" />Load a file</button><button className="primary" onClick={() => open(<EditLoan />)}><Mark name="add" />Add a loan</button></div>} label="Left to repay" figure={owed.length ? loans : null}
         facts={owed.length ? [['Every month', rupees(owed.reduce((s, l) => s + (l.emi && loanStatus({ ...l, emi: l.emi }, l.payments, setup.today).instalmentsLeft ? l.emi : 0), 0))]] : []}>
         {owed.length > 0 && <LoansThread loans={owed} />}
       </PageHead>

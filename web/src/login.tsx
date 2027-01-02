@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Profile, SignedIn } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { request } from './lib.ts'
 import { ActButton, Dialog, Field, Form, Problem, str, useLedger } from './ui.tsx'
 
@@ -164,14 +165,14 @@ export function Profiles() {
   )
   const others = all.filter((p) => !p.owner)
   return (
-    <section className="block paper"><header className="block-head"><h2>Profiles and login</h2>{me.owner && <button onClick={() => open(<NewProfile />)}>Add a profile</button>}</header>
+    <section className="block paper"><header className="block-head"><h2>Profiles and login</h2>{me.owner && <button onClick={() => open(<NewProfile />)}><Mark name="add" />Add a profile</button>}</header>
       {error && <Problem text={error} />}
       <ul className="tasks">
         <li><p><b>{me.name}</b><small>{me.login}, signed in now</small></p><span className="task-buttons"><button onClick={() => open(<NewPassword />)}>Change password</button><SignOut /></span></li>
         {codes && <li><p><b>Your codes</b><small>{me.email ? `Go to ${me.email}` : 'Add an email address to sign in with a code'}</small></p><button onClick={() => open(<YourEmail />)}>{me.email ? 'Change address' : 'Add address'}</button></li>}
         {me.owner && <li><p><b>Sign in with an email code</b><small>{codes ? 'On. Anyone who added an address can use it.' : 'Free, through your own Gmail. Also helps with a forgotten password.'}</small></p>
           {codes ? <ActButton done="No more codes are sent" work={async () => { await request('login/sender', 'DELETE'); await again() }}>Turn off codes</ActButton> : <button onClick={() => open(<Sender />)}>Set up</button>}</li>}
-        {others.map((p) => <li key={p.id}><p><b>{p.name}</b><small>{p.login}</small></p><span className="task-buttons"><button onClick={() => open(<NewPassword of={p} />)}>New password</button><button className="danger" onClick={() => open(<DeleteProfile of={p} />)}>Delete</button></span></li>)}
+        {others.map((p) => <li key={p.id}><p><b>{p.name}</b><small>{p.login}</small></p><span className="task-buttons"><button onClick={() => open(<NewPassword of={p} />)}>New password</button><button className="danger" onClick={() => open(<DeleteProfile of={p} />)}><Mark name="remove" />Delete</button></span></li>)}
         {me.owner && others.length === 0 && <li><p><b>Turn off the login</b><small>Opens Bahi without a password again.</small></p><button className="danger" onClick={() => open(<TurnOff />)}>Turn off</button></li>}
       </ul>
       <p className="hint">{me.owner ? 'A login keeps people apart in the app. The files on this computer are not encrypted, so whoever can open its folders can read them.' : 'The owner of this Bahi runs the computer your books are on, and can open its files.'}</p>
