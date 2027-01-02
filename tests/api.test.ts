@@ -406,11 +406,11 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
   const path = join(mkdtempSync(join(tmpdir(), 'bahi-')), 'old.db')
   const first = openLedger(path)
-  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; DROP TABLE planned; DROP TABLE group_names; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
+  first.exec("ALTER TABLE loans DROP COLUMN why; ALTER TABLE loans DROP COLUMN terms; ALTER TABLE categories DROP COLUMN early; ALTER TABLE categories DROP COLUMN icon; INSERT INTO loans (name, direction, principal, first_due) VALUES ('Old loan', 'lent', 100, '2026-01-01'); DROP TABLE card_uses; DROP TABLE card_points; DROP TABLE card_terms; DROP TABLE policies; DROP TABLE repeating; DROP TABLE inbox; DROP TABLE planned; DROP TABLE group_names; INSERT INTO accounts (name, kind) VALUES ('Old card', 'card'); PRAGMA user_version = 1")
   first.close()
   const again = openLedger(path)
   assert.equal(again.prepare('SELECT count(*) AS n FROM accounts').get()!.n, 1)
-  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 11)
+  assert.equal(again.prepare('PRAGMA user_version').get()!.user_version, 12)
   assert.equal(again.prepare('SELECT why FROM loans').get()!.why, null)
   again.close()
 })

@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   credit_limit INTEGER, opening_balance INTEGER, closed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  kind TEXT NOT NULL CHECK (kind IN ('income','spend','loan','invest','moved')), monthly_limit INTEGER, early INTEGER);
+  kind TEXT NOT NULL CHECK (kind IN ('income','spend','loan','invest','moved')), monthly_limit INTEGER, early INTEGER, icon TEXT);
 CREATE TABLE IF NOT EXISTS imports (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, added_on TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS transactions (
@@ -96,14 +96,14 @@ const STARTERS: Record<Template, Record<string, CategoryKind>> = {
 }
 
 /** Raise this, and add a step that upgrades older files, whenever SCHEMA changes. */
-export const VERSION = 11
+export const VERSION = 12
 
 /** Tables that older backups do not have, with the version that brought them. */
 export const ADDED_IN: Partial<Record<typeof TABLES[number], number>> = { card_uses: 2, card_points: 2, card_terms: 2, policies: 3, repeating: 4, inbox: 7, planned: 9, group_names: 11 }
 
 /** Columns that older files do not have yet. None can be NOT NULL, because older backups leave them out. */
 const NEW_COLUMNS: Partial<Record<typeof TABLES[number], string[]>> = {
-  categories: ['early INTEGER'],
+  categories: ['early INTEGER', 'icon TEXT'],
   loans: ['why TEXT', 'rate_type TEXT', 'close_fee REAL', 'close_after INTEGER', 'terms TEXT'],
   policies: ['whose TEXT', 'nominee TEXT'],
   inbox: ['proven INTEGER'],

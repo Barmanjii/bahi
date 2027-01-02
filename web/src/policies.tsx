@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { daysBetween } from '../../shared/dates.ts'
+import type { IconName } from '../../shared/icons.ts'
 import { aYear, premiumsAhead } from '../../shared/policies.ts'
 import type { Policy, Whose } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
@@ -10,7 +11,7 @@ import type { Route } from './lib.ts'
 import { AccountSelect, AmountInput, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
 const TYPES: Record<Policy['kind'], string> = { health: 'Health', life: 'Life', vehicle: 'Vehicle', other: 'Other' }
-const EMOJI: Record<Policy['kind'], string> = { health: '🩺', life: '❤️', vehicle: '🛵', other: '🛡️' }
+const PICTURE: Record<Policy['kind'], IconName> = { health: 'stethoscope', life: 'heart', vehicle: 'scooter', other: 'shield' }
 export const EVERY: Record<Policy['every'], string> = { month: 'Every month', quarter: 'Every 3 months', half: 'Every 6 months', year: 'Every year', once: 'Only once' }
 const WHOSE: Record<Whose, string> = { mine: 'Mine', family: 'Family', both: 'Both' }
 
@@ -23,7 +24,7 @@ function PolicyCard({ policy: p }: { policy: Policy }) {
   const details = [['Insurer', p.insurer], ['Nominee', p.nominee], ['Cover ends', p.endsOn && day(p.endsOn, setup.today)]] as const
   return (
     <article className="loan policy">
-      <header><Sticker emoji={EMOJI[p.kind]} /><div><h2>{p.name}</h2>{p.covers && <p>{p.covers}</p>}</div><span className="tag">{p.whose === 'both' ? 'Mine and family' : WHOSE[p.whose]}</span></header>
+      <header><Sticker icon={PICTURE[p.kind]} /><div><h2>{p.name}</h2>{p.covers && <p>{p.covers}</p>}</div><span className="tag">{p.whose === 'both' ? 'Mine and family' : WHOSE[p.whose]}</span></header>
       <p className="loan-left">{p.cover !== null ? <><Money paise={p.cover} /> <span>cover</span></> : <span>Cover not added</span>}</p>
       <p><b><Money paise={p.premium} /></b> {EVERY[p.every].toLowerCase()}</p>
       {ended ? <Problem text={`This cover ended on ${day(p.endsOn!, setup.today)}.`} />
@@ -80,7 +81,7 @@ export function InsurancePage({ route }: { route: Route }) {
         <div className="covers">
           <section className="paper"><h2>Covered for</h2><ul>{(['health', 'life', 'vehicle'] as const).map((kind) => {
             const mine = live.filter((p) => p.kind === kind), cover = mine.reduce((s, p) => s + (p.cover ?? 0), 0)
-            return <li key={kind}><Sticker emoji={EMOJI[kind]} /><div><h3>{TYPES[kind]}</h3>{cover ? <strong><Money paise={cover} /></strong> : <strong className="none">{mine.length ? 'Cover not added' : 'No policy here'}</strong>}</div></li>
+            return <li key={kind}><Sticker icon={PICTURE[kind]} /><div><h3>{TYPES[kind]}</h3>{cover ? <strong><Money paise={cover} /></strong> : <strong className="none">{mine.length ? 'Cover not added' : 'No policy here'}</strong>}</div></li>
           })}</ul></section>
           <PremiumMonths policies={live} />
         </div>
@@ -99,7 +100,7 @@ function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Wh
   const [who, setWho] = useState<Whose>(p?.whose ?? whose)
   return (
     <Dialog title={p ? p.name : 'Add a policy'}>
-      <Form action={p ? 'Save policy' : 'Add policy'} done={p ? 'Policy saved' : 'Policy added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'premium', 'The premium') ?? 0, emoji: EMOJI[str(f, 'kind') as Policy['kind']] })} save={(f) => api(p ? `policies/${p.id}` : 'policies', p ? 'PUT' : 'POST', {
+      <Form action={p ? 'Save policy' : 'Add policy'} done={p ? 'Policy saved' : 'Policy added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'premium', 'The premium') ?? 0, icon: PICTURE[str(f, 'kind') as Policy['kind']] })} save={(f) => api(p ? `policies/${p.id}` : 'policies', p ? 'PUT' : 'POST', {
         kind: str(f, 'kind'), name: str(f, 'name'), covers: str(f, 'covers'), insurer: str(f, 'insurer'), number: str(f, 'number'), helpline: str(f, 'helpline'), note: str(f, 'note'),
         cover: money(f, 'cover', 'The cover'), premium: money(f, 'premium', 'The premium'), every: str(f, 'every'), dueOn: str(f, 'due'), endsOn: str(f, 'ends'), accountId: idIn(f, 'account'), whose: who, nominee: str(f, 'nominee'),
       })}>

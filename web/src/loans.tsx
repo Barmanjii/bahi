@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
 import { closeEarly, loanStatus, payExtra } from '../../shared/loan.ts'
 import type { Loan } from '../../shared/types.ts'
 import { AddPayment, EditLoan, ImportLoans, useAct } from './dialogs.tsx'
@@ -51,7 +51,7 @@ function LoanCard({ loan }: { loan: Loan }) {
   return (
     <article className="loan">
       <header>
-        <Sticker emoji={emojiFor(loan.why ?? loan.name, loan.name, 'loan', -1)} />
+        <Sticker icon={iconFor(loan.why ?? loan.name, { name: loan.name, kind: 'loan' }, -1)} />
         <div><h2>{loan.name}</h2>{loan.why && <p>{loan.why}</p>}</div>
         <span>{loan.direction === 'lent' ? 'You lent' : loan.rate ? `${loan.rate}% a year${loan.rateType ? `, ${loan.rateType}` : ''}` : 'No interest'}</span>
       </header>

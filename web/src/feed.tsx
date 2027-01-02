@@ -1,13 +1,15 @@
 import { useMemo } from 'react'
 import { addDays, daysBetween } from '../../shared/dates.ts'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
+import type { IconName } from '../../shared/icons.ts'
 import type { Transaction } from '../../shared/types.ts'
 import { EditEntry } from './dialogs.tsx'
+import { Icon } from './icons.tsx'
 import { day, rupees, weekday } from './lib.ts'
 import { Money, useLedger } from './ui.tsx'
 
-/** An emoji on a sticker. It repeats what the words beside it say, so it is hidden from screen readers. */
-export const Sticker = ({ emoji }: { emoji: string }) => <span className="sticker" aria-hidden="true">{emoji}</span>
+/** A picture on a sticker. */
+export const Sticker = ({ icon }: { icon: IconName }) => <span className="sticker" aria-hidden="true"><Icon name={icon} /></span>
 
 /** Entries under a heading for each day, with what that day cost. `whole` is false when the last day may have more entries to load, `quiet` allows notes on days with no spending. */
 export function Feed({ rows, whole, quiet }: { rows: Transaction[]; whole: boolean; quiet: boolean }) {
@@ -27,13 +29,13 @@ export function Feed({ rows, whole, quiet }: { rows: Transaction[]; whole: boole
         const done = whole || i < days.length - 1, gap = quiet && i ? daysBetween(d.date, days[i - 1].date) - 1 : 0
         return (
           <section key={d.date}>
-            {gap > 0 && gap <= 7 && <p className="rest-days"><span aria-hidden="true">🌱</span> {gap === 1 ? 'A day' : `${gap} days`} with nothing spent</p>}
-            <h2><span>{title(d.date)}</span>{done && d.spent > 0 && <small>{d.spent > usual * 3 && <b><span aria-hidden="true">🔥</span> Big day</b>} {rupees(d.spent)} spent</small>}</h2>
+            {gap > 0 && gap <= 7 && <p className="rest-days"><Icon name="sprout" /> {gap === 1 ? 'A day' : `${gap} days`} with nothing spent</p>}
+            <h2><span>{title(d.date)}</span>{done && d.spent > 0 && <small>{d.spent > usual * 3 && <b><Icon name="flame" /> Big day</b>} {rupees(d.spent)} spent</small>}</h2>
             <ul>{d.list.map((r) => {
               const category = categories.get(r.categoryId ?? 0)
               return (
                 <li key={r.id} onClick={() => open(<EditEntry entry={r} />)} style={{ '--n': Math.min(n++, 14) } as React.CSSProperties}>
-                  <Sticker emoji={emojiFor(r.merchant, category?.name ?? null, category?.kind ?? null, r.amount)} />
+                  <Sticker icon={iconFor(r.merchant, category, r.amount)} />
                   <span className="who"><button className="bare">{r.merchant}</button>{(r.note ?? r.description) !== r.merchant && <small>{r.note ?? r.description}</small>}</span>
                   <span className={category ? 'cat' : 'cat unsorted'}>{category?.name ?? 'Not sorted yet'}</span>
                   <span className="acc">{accounts.get(r.accountId)}</span>

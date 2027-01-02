@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import type { Category, ImportedFile, MonthView } from '../../shared/types.ts'
 import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { DeleteEverything, EditCategory, ImportStatement, RestoreBackup, attempt, limitText, useAct } from './dialogs.tsx'
+import { iconFor } from '../../shared/icons.ts'
+import { Icon } from './icons.tsx'
 import { api, day, download, inside, monthName, rupees, useData } from './lib.ts'
 import { KINDS, Money, PageHead, useLedger } from './ui.tsx'
 
@@ -15,7 +17,7 @@ function Limit({ category, limit, spent }: { category: Category; limit: number; 
   return (
     <li>
       <button className="line" onClick={() => open(<EditCategory category={category} />)}>
-        <span className="line-name">{category.name}</span>
+        <span className="line-name"><Icon name={iconFor('', category, -1)} /> {category.name}</span>
         <span className="limit"><Money paise={spent} /> <small>of {rupees(limit)}</small></span>
         <span className={over ? 'bar over' : 'bar'}><i style={{ width: `${Math.min(100, Math.max(0, (spent / limit) * 100))}%` }} /></span>
         <span className="line-limit">{over && <b aria-hidden="true">!</b>} {limitText(spent, limit)}</span>
@@ -40,7 +42,7 @@ function Categories() {
       <p className="hint">{limited.length ? `Used so far in ${monthName(month)}. Open a category to change it.` : 'Open a spending category to give it a monthly limit.'}</p>
       {limited.length > 0 && <ul className="limits">{limited.map((c) => <Limit key={c.id} category={c} limit={c.monthlyLimit!} spent={spent.get(c.id) ?? 0} />)}</ul>}
       <dl className="others">{groups.map((g) => (
-        <div key={g.label}><dt>{g.label}</dt><dd>{g.list.map((c) => <button key={c.id} onClick={() => open(<EditCategory category={c} />)}>{c.name}{c.monthlyLimit ? <small> {rupees(c.monthlyLimit)} a month</small> : null}</button>)}</dd></div>
+        <div key={g.label}><dt>{g.label}</dt><dd>{g.list.map((c) => <button key={c.id} onClick={() => open(<EditCategory category={c} />)}><Icon name={iconFor('', c, -1)} /> {c.name}{c.monthlyLimit ? <small> {rupees(c.monthlyLimit)} a month</small> : null}</button>)}</dd></div>
       ))}</dl>
     </section>
   )

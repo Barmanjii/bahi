@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { iconFor } from '../../shared/icons.ts'
 import { guessGroup } from '../../shared/repeating.ts'
 import type { Planned } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
@@ -14,7 +14,7 @@ export function EditPlanned({ plan: p, into }: { plan?: Planned; into?: string }
   const [group, setGroup] = useState(p?.label ?? into ?? setup.groupNames.bill), [chosen, setChosen] = useState(p !== undefined || into !== undefined)
   return (
     <Dialog title={p ? p.name : 'Add a payment'}>
-      <Form watch={(f) => { if (!chosen) setGroup(setup.groupNames[guessGroup(str(f, 'name') ?? '', null, null)]) }} action={p ? 'Save payment' : 'Add payment'} done={p ? 'Payment saved' : 'Payment added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'amount', 'The amount') ?? 0, emoji: emojiFor(str(f, 'name') ?? '', group, null, -1) })}
+      <Form watch={(f) => { if (!chosen) setGroup(setup.groupNames[guessGroup(str(f, 'name') ?? '', null, null)]) }} action={p ? 'Save payment' : 'Add payment'} done={p ? 'Payment saved' : 'Payment added'} writes={(f) => ({ name: str(f, 'name') ?? '', amount: money(f, 'amount', 'The amount') ?? 0, icon: iconFor(str(f, 'name') ?? '', { name: group, kind: null }, -1) })}
         extra={p && <button type="button" className="danger" onClick={async () => { if (await act(() => api(`planned/${p.id}`, 'DELETE'), `${p.name} removed`)) close() }}>Remove</button>}
         save={(f) => api(p ? `planned/${p.id}` : 'planned', p ? 'PUT' : 'POST', { name: str(f, 'name'), group, amount: money(f, 'amount', 'The amount'), every: str(f, 'every'), dueOn: str(f, 'due'), endsOn: str(f, 'ends'), accountId: idIn(f, 'account'), note: str(f, 'note') })}>
         <Field label="Amount" big><AmountInput name="amount" value={p?.amount} required /></Field>

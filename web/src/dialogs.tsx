@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { emojiFor } from '../../shared/emoji.ts'
+import { ICONS, iconFor } from '../../shared/icons.ts'
 import { asCsv, readPdf } from '../../shared/pdf.ts'
 import type { PdfStatement } from '../../shared/pdf.ts'
 import type { Account, Category, ImportPreview, InboxItem, Loan, LoanLine, Mapping, Transaction } from '../../shared/types.ts'
+import { Icon } from './icons.tsx'
 import { api, day, go, rupees, toPaise } from './lib.ts'
 import { Locked, piecesOf } from './pdf.ts'
 import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
@@ -16,7 +17,7 @@ export function AddEntry() {
     <Dialog title="Add an entry">
       <Form action="Add entry" done="Entry added" writes={(f) => {
         const name = str(f, 'description') ?? '', amount = (side === 'out' ? -1 : 1) * (money(f, 'amount', 'The amount') ?? 0), category = setup.categories.find((c) => c.id === idIn(f, 'category'))
-        return { name, amount, emoji: emojiFor(name, category?.name ?? null, category?.kind ?? null, amount) }
+        return { name, amount, icon: iconFor(name, category, amount) }
       }} save={async (f) => {
         const amount = money(f, 'amount', 'The amount')
         if (amount === null || amount <= 0) throw new Error('Enter an amount more than zero.')
@@ -192,11 +193,15 @@ export function EditCategory({ category }: { category?: Category }) {
   const [kind, setKind] = useState(category?.kind ?? 'spend')
   return (
     <Dialog title={category?.name ?? 'Add a category'}>
-      <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind, monthlyLimit: money(f, 'limit', 'The limit'), early: f.get('early') === 'on' })}>
+      <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind, monthlyLimit: money(f, 'limit', 'The limit'), early: f.get('early') === 'on', icon: str(f, 'icon') })}>
         <Field label="Name" wide><input name="name" defaultValue={category?.name} required maxLength={60} autoComplete="off" /></Field>
         <Field label="Counts as"><select value={kind} onChange={(e) => setKind(e.target.value as Category['kind'])}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Monthly limit" hint="Blank for none"><AmountInput name="limit" value={category?.monthlyLimit} /></Field>
         {kind === 'income' && <label className="check wide"><input type="checkbox" name="early" defaultChecked={category?.early} /> If it comes in the last 7 days of a month, count it in the next month</label>}
+        <fieldset className="icon-picker wide"><legend>Icon</legend>
+          <label><input type="radio" name="icon" value="" defaultChecked={!category?.icon} /><span>Auto</span></label>
+          {ICONS.map((name) => <label key={name}><input type="radio" name="icon" value={name} aria-label={name} defaultChecked={category?.icon === name} /><span title={name}><Icon name={name} /></span></label>)}
+        </fieldset>
       </Form>
       {category && (
         <div className="merge">

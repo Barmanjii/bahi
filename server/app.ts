@@ -7,6 +7,7 @@ import { emiFor } from '../shared/loan.ts'
 import { MONTHS } from '../shared/policies.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import type { LoanLine, Mapping, PolicyEvery } from '../shared/types.ts'
+import { ICONS } from '../shared/icons.ts'
 import { GROUPS, guessGroup } from '../shared/repeating.ts'
 import type { Group } from '../shared/repeating.ts'
 import { ADDED_IN, addStarterCategories, atomically, readSetting, TABLES, VERSION } from './db.ts'
@@ -195,13 +196,13 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.delete('/api/card_points/:id/uses', (c) => { run('DELETE FROM card_uses WHERE id = (SELECT max(id) FROM card_uses WHERE point_id = ?)', idOf(c)); return c.json({ ok: true }) })
 
   const categoryFields = (b: Body) => [read.text(b, 'name', 'A name', 60), read.oneOf(b, 'kind', ['income', 'spend', 'loan', 'invest', 'moved'], 'How it counts'),
-    maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit')), b.early === true ? 1 : null] as const
+    maybe(b, 'monthlyLimit', () => read.positive(b, 'monthlyLimit', 'The limit')), b.early === true ? 1 : null, maybe(b, 'icon', () => read.oneOf(b, 'icon', [...ICONS], 'The icon'))] as const
   app.post('/api/categories', async (c) => {
-    db.prepare('INSERT INTO categories (name, kind, monthly_limit, early) VALUES (?, ?, ?, ?)').run(...categoryFields(await readBody(c)))
+    db.prepare('INSERT INTO categories (name, kind, monthly_limit, early, icon) VALUES (?, ?, ?, ?, ?)').run(...categoryFields(await readBody(c)))
     return c.json({ ok: true })
   })
   app.put('/api/categories/:id', async (c) => {
-    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ?, early = ? WHERE id = ?', ...categoryFields(await readBody(c)), idOf(c))
+    run('UPDATE categories SET name = ?, kind = ?, monthly_limit = ?, early = ?, icon = ? WHERE id = ?', ...categoryFields(await readBody(c)), idOf(c))
     return c.json({ ok: true })
   })
   app.post('/api/categories/:id/merge', async (c) => {

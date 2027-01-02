@@ -1,3 +1,5 @@
+import type { IconName } from '../../shared/icons.ts'
+import { Icon } from './icons.tsx'
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { drawn } from '../../shared/look.ts'
@@ -54,7 +56,7 @@ export function WritingPen({ inside, kind }: { inside: RefObject<HTMLElement | n
 }
 
 /** What the pen writes on the slip: who it was, and how much. */
-export interface Writing { name: string; amount?: number; emoji?: string }
+export interface Writing { name: string; amount?: number; icon?: IconName }
 export interface Note { id: number; text: string; writing?: Writing }
 
 /** The line at the foot of the page that says what just happened. New entries are written out by the pen. */
@@ -64,7 +66,7 @@ export function Slip({ note, kind }: { note: Note; kind: Kind }) {
   return (
     <p className="slip written">
       <span className="slip-kind">{text}</span>
-      {writing.emoji && <span className="slip-emoji" aria-hidden="true">{writing.emoji}</span>}
+      {writing.icon && <span className="slip-icon" aria-hidden="true"><Icon name={writing.icon} /></span>}
       <span className="slip-line">
         <span className="slip-ink"><span>{writing.name}</span>{writing.amount !== undefined && <span>{rupees(writing.amount, true)}</span>}</span>
         <span className="slip-pen" aria-hidden="true"><Pen kind={kind} /></span>

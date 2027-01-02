@@ -3,7 +3,7 @@ import { addDays, daysBetween } from '../../shared/dates.ts'
 import type { Due, DueGroup } from '../../shared/types.ts'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
-import { groupEmoji, RenameGroup } from './groups.tsx'
+import { groupIcon, RenameGroup } from './groups.tsx'
 import { api, day, monthName, rupees } from './lib.ts'
 import { EditPlanned } from './planned.tsx'
 import { Choice, Money, useLedger } from './ui.tsx'
@@ -54,7 +54,7 @@ export function DueList({ dues }: { dues: Due[] }) {
         return (
           <details key={label} className="due-group">
             <summary>
-              <Sticker emoji={groupEmoji(setup, label)} />
+              <Sticker icon={groupIcon(setup, label)} />
               <span className="what">{label}<small>{rows.length === 1 ? rows[0].name : `${rows.length} payments`}</small>
                 <small className={late ? 'late' : undefined}>{late ? `${late} late` : rows.length > 1 ? `Next ${when(rows[0]).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : when(rows[0])}</small></span>
               <Money paise={sum(rows)} />
