@@ -159,14 +159,15 @@ const readLogin = (b: Body) => {
   return login
 }
 
-/** The whole server: signing in, the profiles, and the books of whoever is signed in. */
-export function buildHouse(profiles: Profiles): Hono {
+/** The whole server: signing in, the profiles, and the books of whoever is signed in. `address` is where it can be reached from other devices once the login is on. */
+export function buildHouse(profiles: Profiles, address: URL | null = null): Hono {
   const app = new Hono()
-  protect(app)
+  const on = () => profiles.on, away = (c: Context) => address !== null && c.req.header('host')?.toLowerCase() === address.host
+  protect(app, address && { address, open: on }, on)
   const me = (c: Context) => profiles.who(getCookie(c, COOKIE))
   const signedIn = (c: Context) => { const p = me(c); if (!p) throw new HTTPException(401, { message: 'Sign in first.' }); return p }
   const owner = (c: Context) => { const p = signedIn(c); if (!p.owner) throw new HTTPException(403, { message: 'Only the owner can do this.' }); return p }
-  const welcome = (c: Context, id: string) => setCookie(c, COOKIE, profiles.signIn(id), { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: DAYS * 86_400 })
+  const welcome = (c: Context, id: string) => setCookie(c, COOKIE, profiles.signIn(id), { path: '/', secure: away(c), httpOnly: true, sameSite: 'Lax', maxAge: DAYS * 86_400 })
   const other = (c: Context) => {
     const p = profiles.list().find((x) => x.id === c.req.param('id') && !x.owner)
     if (!p) throw new HTTPException(404, { message: 'That profile is no longer here. Reload the page.' })
@@ -226,6 +227,16 @@ export function buildHouse(profiles: Profiles): Hono {
   // Google comes back to 127.0.0.1, where the cookie of localhost is not sent. The one time code in the address says whose books it is for.
   app.get('/gmail', (c) => profiles.serverOf(null).fetch(c.req.raw, c.env))
   // Everything else belongs to one profile's books.
-  app.all('/api/*', (c) => profiles.serverOf(profiles.on ? signedIn(c) : null).fetch(c.req.raw, c.env))
+  app.all('/api/*', (c) => {
+    const server = profiles.serverOf(profiles.on ? signedIn(c) : null)
+    if (!away(c)) return server.fetch(c.req.raw, c.env)
+    // Google only sends people back to the computer that runs Bahi.
+    if (c.req.path.endsWith('/gmail/connect')) throw bad('Connect Gmail on the computer that runs Bahi. Its mails then show here too.')
+    // The address was checked above. The books only know this computer.
+    const headers = new Headers(c.req.raw.headers)
+    headers.set('host', 'localhost')
+    headers.delete('origin')
+    return server.fetch(new Request(c.req.raw, { headers }), c.env)
+  })
   return app
 }

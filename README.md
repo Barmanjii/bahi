@@ -57,11 +57,22 @@ Try it at <https://barmanjii.github.io/bahi/>. For real accounts, run Bahi on yo
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `4321` | Port on `127.0.0.1` |
+| `BAHI_URL` | none | A second address, such as `https://bahi.example.net`, for other devices. See below |
 | `BAHI_DATA` | `./data` | Folder that holds the books, one `.db` file each |
 
 Profiles other than the owner keep their books in `profiles/` inside the data folder. For a forgotten password, run `npm run password` on the computer that holds the books.
 
 To back up, use **Settings > Export everything**, or copy the data folder while the app is stopped.
+
+## Opening it from your phone
+
+Bahi stays on `127.0.0.1`. A private network program on the same computer can pass it on over HTTPS, for example [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), which only your own signed in devices can reach.
+
+1. Turn on the login under **Settings > Profiles and login**. Without it, Bahi refuses every other address.
+2. Install Tailscale on the computer and the phone, then run `tailscale serve --bg 4321` on the computer. It prints an address that ends in `.ts.net`.
+3. Start Bahi with that address in `BAHI_URL`, and open it on the phone.
+
+The computer has to be on. Connect Gmail on the computer itself, because Google only sends you back there.
 
 ## Connecting Gmail
 
@@ -128,7 +139,7 @@ Phone,30000,0,5000,6,2026-10-12,Gold card,New phone
 
 ## Security
 
-- The server listens on `127.0.0.1` only. Do not put it behind a public proxy.
+- The server listens on `127.0.0.1` only. `BAHI_URL` allows one more address, over HTTPS and only with the login on. Keep that address on a private network, not on the open internet.
 - There is no login until you turn it on under **Settings > Profiles and login**. Passwords are stored as scrypt hashes, and repeated wrong tries have to wait.
 - A login keeps people apart in the app. Whoever can open the data folder can read every book in it.
 - Requests from other origins are rejected. The app contacts nobody, except Google after you connect Gmail.

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import { buildHouse, plainLogin, Profiles } from '../server/login.ts'
+import { readAddress } from '../server/http.ts'
 import { Shelf } from '../server/shelf.ts'
 
 const PASS = 'paper kite string', OTHER = 'brass lamp oil'
@@ -115,4 +116,28 @@ test('guessing is slowed down, also with many tries at once', async () => {
   assert.deepEqual(tries.map((t) => t.status).sort(), [400, 400, 400, 400, 400, 429, 429, 429])
   assert.equal((await thief.call('POST', 'login', { login: 'asha', password: PASS })).status, 429)
   assert.equal((await me.call('GET', 'books')).status, 200)
+})
+
+test('another address works only over HTTPS, and only once the login is on', async () => {
+  for (const wrong of ['http://bahi.example.net', 'https://localhost', 'https://bahi.example.net/books', 'bahi.example.net']) assert.throws(() => readAddress(wrong), /BAHI_URL/)
+  const shelf = new Shelf(null)
+  shelf.create('First book', 'personal', PLAIN_LOOK)
+  const app = buildHouse(new Profiles(null, shelf), readAddress('https://bahi.example.net'))
+  const call = (path: string, headers: Record<string, string>, body?: unknown) => app.request(`http://localhost/api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined })
+  const away = { host: 'bahi.example.net', origin: 'https://bahi.example.net' }, home = { host: 'localhost:4321' }, asha = { name: 'Asha', login: 'asha', password: PASS }
+  assert.equal((await call('books', away)).status, 403)
+  assert.equal((await call('profiles', away, asha)).status, 403)
+  // A proxy that hides the address is still noticed.
+  assert.equal((await call('books', { ...home, 'x-forwarded-for': '203.0.113.9' })).status, 403)
+  assert.equal((await call('books', home)).status, 200)
+  assert.equal((await call('profiles', home, asha)).status, 200)
+
+  assert.equal((await call('books', away)).status, 401)
+  const signedIn = await call('login', away, asha), cookie = signedIn.headers.get('set-cookie')!
+  assert.match(cookie, /Secure/)
+  const mine = { ...away, cookie: cookie.split(';')[0] }
+  assert.equal((await call('books', mine)).status, 200)
+  assert.equal((await call('books', mine, { name: 'From the phone', template: 'blank', look: PLAIN_LOOK })).status, 200)
+  assert.equal((await call('book/first-book/gmail/connect', mine, {})).status, 400)
+  for (const wrong of [{ origin: 'https://evil.example' }, { origin: 'http://localhost:4321' }, { host: 'other.example.net' }]) assert.equal((await call('books', { ...mine, ...wrong })).status, 403)
 })
