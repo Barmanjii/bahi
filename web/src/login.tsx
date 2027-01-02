@@ -48,7 +48,7 @@ export function SignIn({ codes, again }: { codes: boolean; again: () => Promise<
         <Field label="Phone number or name"><input ref={login} name="login" required readOnly={ticket !== null} maxLength={40} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></Field>
         {ticket ? <>
           <p role="status">If this login has an email address, a code is on its way to it. It works for 10 minutes.</p>
-          <Field label="Code from the email"><input name="code" required autoFocus inputMode="numeric" pattern="\s*(\d\s*){6}" title="Six digits" maxLength={12} autoComplete="one-time-code" /></Field>
+          <Field label="Code from the email"><input name="code" required autoFocus inputMode="numeric" pattern="\s*(\d\s*){8}" title="Eight digits" maxLength={16} autoComplete="one-time-code" /></Field>
           <Field key="fresh" label="New password (optional)" hint="Only if you forgot yours. At least 10 characters"><input name="password" type="password" minLength={10} maxLength={200} autoComplete="new-password" /></Field>
         </> : <Field key="known" label="Password"><input name="password" type="password" required maxLength={200} autoComplete="current-password" /></Field>}
         {error && <Problem text={error} />}
