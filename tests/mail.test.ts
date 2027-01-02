@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readMail } from '../server/mail.ts'
+import { messagesIn, readMail } from '../server/mail.ts'
 
 const read = (text: string, subject = 'Alert') => readMail({ subject, date: '2026-12-13', text })
 const entry = (amount: number, description: string, date = '2026-12-12', last4 = '4821') => ({ kind: 'entry', last4, date, amount, description })
@@ -19,6 +19,7 @@ const ALERTS: [string, ReturnType<typeof entry>][] = [
   ['Dear Customer, Acct XX4821 debited for Rs 120.00 on 12-Dec-26; GREEN LEAF MART credited. UPI:612345678901.', entry(-12000, 'GREEN LEAF MART')],
   ['We have received a payment of Rs 5,000.00 towards your Neem Bank Credit Card ending 4821 on 12-12-2026.', entry(500000, 'PAYMENT RECEIVED')],
   ['A refund of Rs 799.00 from MYNTRA has been credited to your card ending 4821.', entry(79900, 'MYNTRA', '2026-12-13')],
+  ['Neem Bank Savings Account XX821 is debited for Rs 4,321.00 on 12-Dec-26 at 10:11:12 for payment to Corner Store from UPI App. UPI Ref. No.: 612345678901. Call 18001234567 for dispute.', entry(-432100, 'Corner Store', '2026-12-12', '821')],
 ]
 
 test('alerts in the wordings that banks use are read', () => {
@@ -47,4 +48,13 @@ test('an amount with a wording it does not know is kept for the person to see', 
 
 test('a date far from the day of the mail is not taken as the day of the payment', () => {
   assert.deepEqual(read('Rs.500.00 spent on your card ending 4821 at CHAI POINT. Card valid since 12-12-2020.'), entry(-50000, 'CHAI POINT', '2026-12-13'))
+})
+
+test('several messages pasted together are read one by one', () => {
+  const sms = (amount: string, who: string) => `Neem Bank Savings Account XX821 is debited for Rs ${amount} on 02-Nov-26 at 10:11:12 for payment to ${who} from UPI App. UPI Ref. No.: 612345678901. Call 18001234567 for dispute.`
+  const all = [sms('4,321.00', 'Corner Store'), sms('75.50', 'Chai Point')]
+  for (const apart of ['\n\n', '\n']) assert.deepEqual(messagesIn(all.join(apart), '2026-12-13'), all)
+  assert.deepEqual(readMail({ subject: '', date: '2026-12-13', text: all[0], pasted: true }), entry(-432100, 'Corner Store', '2026-11-02', '821'))
+  const one = 'Dear Customer,\n\nRs 500.00 is debited from your card ending 4821 towards DOSA CORNER.\n\nThank you.'
+  assert.deepEqual(messagesIn(one, '2026-12-13'), [one])
 })

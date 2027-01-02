@@ -4,6 +4,7 @@ import { today } from '../shared/dates.ts'
 import { merchantOf } from '../shared/merchant.ts'
 import { readAmount, readDate } from '../shared/read.ts'
 import type { CategoryKind, ImportPreview, Mapping } from '../shared/types.ts'
+import { billFinder, closeBill } from './bills.ts'
 import { atomically } from './db.ts'
 
 /** Splits CSV text into rows, honouring quotes, commas, semicolons and tabs. */
@@ -144,7 +145,7 @@ export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallback
   const find = accountFinder(db, cards), accounts = new Map<string, number>()
   const categories = new Map(db.prepare('SELECT id, name FROM categories').all().map((c) => [String(c.name).toLowerCase(), Number(c.id)]))
   const rules = new Map(db.prepare('SELECT merchant, category_id FROM rules').all().map((r) => [String(r.merchant), Number(r.category_id)]))
-  const seen = new Map<string, number>()
+  const seen = new Map<string, number>(), paying = billFinder(db)
   const insert = db.prepare(`INSERT OR IGNORE INTO transactions
     (account_id, date, description, merchant, amount, category_id, fingerprint, import_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
   const known = db.prepare('SELECT 1 FROM transactions WHERE fingerprint = ?')
@@ -178,6 +179,11 @@ export function saveRows(db: DatabaseSync, rows: ImportPreview['rows'], fallback
       seen.set(base, nth)
       const fingerprint = createHash('sha256').update(`${base}|${nth}`).digest('hex')
       if (!known.get(fingerprint) && fromMail.run(fingerprint, account, r.amount, r.date, r.date, r.date).changes) continue
+      const bill = r.category || known.get(fingerprint) ? null : paying(account, r.date, r.amount, category)
+      if (bill) {
+        category = categories.get('card bills') ?? category
+        closeBill(db, bill.id, r.date)
+      }
       added += Number(insert.run(account, r.date, r.description, merchant, r.amount, category, fingerprint, batch).changes)
     }
     if (batch && !added) db.prepare('DELETE FROM imports WHERE id = ?').run(batch)

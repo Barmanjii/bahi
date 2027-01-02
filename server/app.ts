@@ -16,6 +16,7 @@ import type { Body } from './http.ts'
 import { attachedPdf, disconnect, readGmail, setAuto, startConnect } from './gmail.ts'
 import { aboutFile, accountFinder, readLoans, readStatement, saveRows } from './importer.ts'
 import { addFromInbox, chooseAccount, inbox, takeMails } from './inbox.ts'
+import { messagesIn } from './mail.ts'
 import { patterns, pickCut } from './patterns.ts'
 import * as views from './views.ts'
 
@@ -364,7 +365,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.post('/api/inbox', async (c) => {
     const b = await readBody(c)
     const text = read.text(b, 'text', 'The text of the mail', 20_000)
-    const { found } = takeMails(db, [{ id: `pasted:${createHash('sha256').update(text).digest('hex')}`, from: 'Pasted by you', subject: 'Pasted mail', date: today(), text }])
+    const { found } = takeMails(db, messagesIn(text, today()).map((t) => ({ id: `pasted:${createHash('sha256').update(t).digest('hex')}`, from: 'Pasted by you', subject: 'Pasted mail', date: today(), text: t, pasted: true })))
     if (!found) throw bad('No new payment or bill was found in that text.')
     return c.json({ found })
   })
@@ -401,7 +402,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.post('/api/inbox/account', async (c) => {
     const b = await readBody(c)
     const last4 = read.text(b, 'last4', 'The last four digits', 4), account = read.id(b, 'accountId', 'an account')
-    if (!/^\d{4}$/.test(last4)) throw bad('Enter only the last four digits.')
+    if (!/^\d{3,4}$/.test(last4)) throw bad('Enter only the last four digits.')
     chooseAccount(db, last4, account)
     return c.json({ ok: true })
   })

@@ -7,12 +7,12 @@ import { api, day, inside, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { CategoryOptions, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, str, useLedger } from './ui.tsx'
 
-/** Puts the text of one mail into the inbox, for people who would rather not connect their mail. */
+/** Puts the text of mails or SMS messages into the inbox, for people who would rather not connect their mail. */
 function PasteMail() {
   return (
-    <Dialog title="Paste a mail">
-      <Form action="Read it" done="Found it. Check it in the inbox" save={(f) => api('inbox', 'POST', { text: str(f, 'text') })}>
-        <Field label="The bank's mail" hint="Copy all of its text. Only the payment or bill found in it is kept." wide><textarea name="text" rows={8} required maxLength={20000} autoFocus /></Field>
+    <Dialog title="Paste a message">
+      <Form action="Read it" done="Found. Check it in the inbox" save={(f) => api('inbox', 'POST', { text: str(f, 'text') })}>
+        <Field label="What the bank sent" hint="One mail, or any number of SMS messages. Only the payments and bills found in them are kept." wide><textarea name="text" rows={8} required maxLength={20000} autoFocus /></Field>
       </Form>
     </Dialog>
   )
@@ -160,7 +160,7 @@ export function InboxPage({ route }: { route: Route }) {
     return (
       <li key={i.id} className={going.has(i.id) ? 'going' : undefined}>
         <Sticker icon={bill ? 'receipt' : iconFor(who, category, i.amount!)} />
-        <span className="who"><b>{who}</b><small>{bill ? `Due ${day(i.dueOn!, setup.today)}` : day(i.date!, setup.today)}, from {i.sender}</small></span>
+        <span className="who"><b>{who}</b><small>{bill ? `Due ${day(i.dueOn!, setup.today)}` : day(i.date!, setup.today)}, from {i.sender}</small>{i.pays && <small className="pays">Pays the {i.pays.card} bill</small>}</span>
         <span className={!bill && i.amount! > 0 ? 'amt plus' : 'amt'}><Money paise={i.amount!} exact sign={!bill} /></span>
         <span className="inbox-actions">{actions}</span>
       </li>
@@ -169,7 +169,7 @@ export function InboxPage({ route }: { route: Route }) {
   const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}>Open its PDF</button>
   return (
     <>
-      <PageHead title="Inbox" tools={<div className="head-tools"><button onClick={() => open(<PasteMail />)}>Paste a mail</button>{fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}</div>} />
+      <PageHead title="Inbox" tools={<div className="head-tools"><button onClick={() => open(<PasteMail />)}>Paste a message</button>{fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}</div>} />
       <Mailbox cameBack={route.params.get('mail')} />
       {data.length === 0 && <Empty title="All caught up"><p>Payments and bills found in your bank's mails wait here until you add them.</p></Empty>}
       {accounts.map(([id, items]) => (

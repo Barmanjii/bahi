@@ -317,8 +317,8 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
   const n = 1 + ['laptop', 'laptop dark', 'phone'].indexOf(info.project.name), digits = `900${n}`
   const row = (name: string) => page.locator('.inbox li').filter({ hasText: name })
   const paste = async (text: string) => {
-    await page.getByRole('button', { name: 'Paste a mail' }).click()
-    await page.getByLabel("The bank's mail").fill(text)
+    await page.getByRole('button', { name: 'Paste a message' }).click()
+    await page.getByLabel("What the bank sent").fill(text)
     await dialog(page).getByRole('button', { name: 'Read it' }).click()
   }
   await page.goto('/#/inbox')

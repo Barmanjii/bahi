@@ -78,6 +78,8 @@ export interface InboxItem {
   minimum: number | null; dueOn: string | null; categoryId: number | null
   /** The entry or bill already in the book that this looks the same as. */
   have: number | null
+  /** The card bill that this payment pays, found by its exact amount. */
+  pays: { id: number; card: string } | null
   /** True when Google checked that the mail came from the bank. */
   proven: boolean
   /** True for a mail in Gmail that can have its statement attached. */
