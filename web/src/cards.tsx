@@ -42,11 +42,11 @@ export function CardCompare() {
   if (rows.length < 2) return null
   return (
     <section className="block"><h2>Which card is worth keeping</h2>
-      <div className="scroll"><table className="sheet"><thead><tr><th>Card</th><th className="right">Ahead or behind</th><th className="right">Spent this card year</th><th className="right">Came back</th><th className="right">Next fee</th></tr></thead>
+      <div className="scroll"><table className="sheet compare"><thead><tr><th>Card</th><th className="right">Ahead or behind</th><th className="right">Spent this card year</th><th className="right">Came back</th><th className="right">Next fee</th></tr></thead>
         <tbody>{rows.map((c) => {
           const fee = skipped(c) ? 0 : c.fee, net = gained(c) - fee
-          return <tr key={c.accountId}><td><strong>{setup.accounts.find((a) => a.id === c.accountId)?.name}</strong></td><td className="right">{c.back === null ? '' : <>{net < 0 ? 'Behind by ' : 'Ahead by '}<Money paise={Math.abs(net)} /></>}</td><td className="right"><Money paise={c.spent} /></td>
-            <td className="right">{c.back === null ? 'Not set' : <Money paise={gained(c)} />}</td><td className="right">{fee ? <Money paise={fee} /> : c.fee ? 'Skipped' : 'None'}</td>
+          return <tr key={c.accountId}><td><strong>{setup.accounts.find((a) => a.id === c.accountId)?.name}</strong></td><td className="right" data-head="Ahead or behind">{c.back === null ? '' : <span>{net < 0 ? 'Behind by ' : 'Ahead by '}<Money paise={Math.abs(net)} /></span>}</td><td className="right" data-head="Spent this card year"><Money paise={c.spent} /></td>
+            <td className="right" data-head="Came back">{c.back === null ? 'Not set' : <Money paise={gained(c)} />}</td><td className="right" data-head="Next fee">{fee ? <Money paise={fee} /> : c.fee ? 'Skipped' : 'None'}</td>
             </tr>
         })}</tbody></table></div>
       <p className="hint">Counts only the percent back you entered. Lounge visits, offers and points that expire are not given a price.</p>
