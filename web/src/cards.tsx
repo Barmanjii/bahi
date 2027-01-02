@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Account, Bill, BilledView, CardFacts } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { AddBill, Drawn, EditAccount, EditEntry, useAct } from './dialogs.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
@@ -127,9 +128,9 @@ function BillDetail({ account: a, bill: b }: { account: Account; bill?: Bill }) 
       {b && <p className={late ? 'late-bill' : ''}>{b.paidOn ? `Paid on ${on(b.paidOn)}${late ? `, late. It was due ${on(b.dueDate)}` : ''}.`
         : <>{late ? 'Was due' : 'Pay by'} <b>{on(b.dueDate)}</b>{b.paid > 0 ? `. ${rupees(b.paid)} is paid, ${rupees(b.total - b.paid)} is left.` : b.minimum ? `. The minimum is ${rupees(b.minimum)}, and the rest would be charged interest.` : '.'}</>}</p>}
       {b && <p className="row-actions">
-        {!b.paidOn && <button className="primary" onClick={() => act(() => api(`bills/${b.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
+        {!b.paidOn && <button className="primary" onClick={() => act(() => api(`bills/${b.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}><Mark name="tick" />Mark paid</button>}
         {b.marked && <button onClick={() => act(() => api(`bills/${b.id}`, 'PATCH', { paid: false }), 'Bill marked as not paid')}>Not paid</button>}
-        {sure ? <button className="danger" onClick={() => act(() => api(`bills/${b.id}`, 'DELETE'), 'Bill removed')}>Yes, remove this bill</button> : <button className="danger" onClick={() => setSure(true)}>Remove</button>}
+        {sure ? <button className="danger" onClick={() => act(() => api(`bills/${b.id}`, 'DELETE'), 'Bill removed')}>Yes, remove this bill</button> : <button className="danger" onClick={() => setSure(true)}><Mark name="remove" />Remove</button>}
       </p>}
       {data === null ? b && !b.statementDate && <p className="hint">Add bills with their statement date to see what they were spent on.</p>
         : data.rows.length === 0 ? <p className="hint">No entries from {on(data.from)} to {on(data.to)}. Add this card's statement to see what it was spent on.</p> : <>
@@ -161,7 +162,7 @@ export function CardPage({ route }: { route: Route }) {
   return (
     <>
       <a className="back" href="#/accounts">Cards and accounts</a>
-      <PageHead title={a.name} tools={<div className="head-tools"><button onClick={() => open(<EditAccount account={a} />)}>Edit card</button><button className="primary" onClick={() => open(<AddBill accountId={a.id} />)}>Add bill</button></div>}
+      <PageHead title={a.name} tools={<div className="head-tools"><button onClick={() => open(<EditAccount account={a} />)}><Mark name="edit" />Edit card</button><button className="primary" onClick={() => open(<AddBill accountId={a.id} />)}><Mark name="add" />Add bill</button></div>}
         label={label} figure={due} facts={more} />
       {!threaded && <dl className="standing">{[[label, rupees(due)], ...more].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <div className="card-page">
@@ -179,7 +180,7 @@ export function CardPage({ route }: { route: Route }) {
             <section className="paper"><h2>Bills</h2><BillBars account={a} bills={bills} chosen={chosen} /></section>
             <BillDetail key={chosen?.id ?? 'next'} account={a} bill={chosen} />
           </>}
-          <p className="row-actions"><button onClick={() => go('transactions', { account: a.id })}>See all entries of this card</button></p>
+          <p className="row-actions"><button onClick={() => go('transactions', { account: a.id })}><Mark name="list" />See all entries of this card</button></p>
         </div>
       </div>
     </>

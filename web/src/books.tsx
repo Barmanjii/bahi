@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CHOICES, DESIGNS, PLAIN_LOOK, TEMPLATES, drawn } from '../../shared/look.ts'
 import type { Book, Look } from '../../shared/look.ts'
+import { Mark } from './icons.tsx'
 import { Pen } from './book.tsx'
 import { attempt } from './dialogs.tsx'
 import { request } from './lib.ts'
@@ -33,7 +34,7 @@ export function BookShelf() {
           <Mini look={b.look} /><span><b>{b.name}</b><small>{TEMPLATES[b.template].name}{b.id === book.id ? ', open now' : ''}</small></span>
         </button></li>
       ))}</ul>
-      <footer><button className="primary" onClick={() => open(<NewBook />)}>New book</button></footer>
+      <footer><button className="primary" onClick={() => open(<NewBook />)}><Mark name="add" />New book</button></footer>
     </Dialog>
   )
 }

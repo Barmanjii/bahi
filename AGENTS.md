@@ -29,6 +29,7 @@ npm run demo           # http://localhost:4321 with sample data
 - Text sizes are `--tiny`, `--small`, `--text`, `--lead`, `--title` and `--head`. Do not write a size in pixels.
 - Use the CSS variables in `web/src/style.css`. Write colours as `light-dark(light, dark)`.
 - Appearance options are declared in `shared/look.ts`. Each needs a matching `[data-…]` rule in `style.css`.
+- Buttons come in three kinds. `.primary` is the main thing to do, and a page or dialog has one. A plain button is a light tint of the same colour. `.quiet` has no box. `Mark` in `web/src/icons.tsx` draws the small picture in front of the words.
 - Text contrast is at least 4.5:1. Colour is never the only signal.
 - Animation is skipped under `prefers-reduced-motion`.
 

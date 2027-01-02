@@ -4,7 +4,7 @@ import type { Category, ImportedFile, MonthView } from '../../shared/types.ts'
 import { DeleteBook, LookChooser, RenameBook } from './books.tsx'
 import { DeleteEverything, EditCategory, ImportStatement, RestoreBackup, attempt, limitText, useAct } from './dialogs.tsx'
 import { iconFor } from '../../shared/icons.ts'
-import { Icon } from './icons.tsx'
+import { Icon, Mark } from './icons.tsx'
 import { api, day, download, inside, monthName, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { MailSettings } from './inbox.tsx'
@@ -41,7 +41,7 @@ function Categories() {
   })).filter((g) => g.list.length)
   return (
     <section className="block paper">
-      <header className="block-head"><h2>Categories and monthly limits</h2><button onClick={() => open(<EditCategory />)}>Add category</button></header>
+      <header className="block-head"><h2>Categories and monthly limits</h2><button onClick={() => open(<EditCategory />)}><Mark name="add" />Add category</button></header>
       <p className="hint">{limited.length ? `Used so far in ${monthName(month)}. Open a category to change it.` : 'Open a spending category to give it a monthly limit.'}</p>
       {limited.length > 0 && <ul className="limits">{limited.map((c) => <Limit key={c.id} category={c} limit={c.monthlyLimit!} spent={spent.get(c.id) ?? 0} />)}</ul>}
       <dl className="others">{groups.map((g) => (
@@ -59,7 +59,7 @@ function Loaded({ file }: { file: ImportedFile }) {
   return (
     <Task name={file.name} about={`${entries}, added ${day(file.addedOn, setup.today)}`}>
       {sure ? <button className="danger" onClick={() => act(() => api(`imports/${file.id}`, 'DELETE'), 'Statement removed')}>Yes, remove its {entries}</button>
-        : <button onClick={() => setSure(true)}>Remove</button>}
+        : <button onClick={() => setSure(true)}><Mark name="remove" />Remove</button>}
     </Task>
   )
 }
@@ -79,7 +79,7 @@ export function SettingsPage({ route, theme, setTheme }: { route: Route; theme: 
         <div>
           <MailSettings cameBack={route.params.get('mail')} />
           <Categories />
-          <section className="block paper"><header className="block-head"><h2>Statements loaded</h2><button onClick={() => open(<ImportStatement />)}>Add a statement</button></header>
+          <section className="block paper"><header className="block-head"><h2>Statements loaded</h2><button onClick={() => open(<ImportStatement />)}><Mark name="add" />Add a statement</button></header>
             {setup.imports.length === 0 ? <p className="hint">Each statement you add is listed here, so a wrong one can be taken out again.</p>
               : <ul className="tasks files">{setup.imports.map((i) => <Loaded key={i.id} file={i} />)}</ul>}
           </section>
@@ -94,10 +94,10 @@ export function SettingsPage({ route, theme, setTheme }: { route: Route; theme: 
           <section className="block paper"><h2>Your data</h2>
             <p className="hint">{inside ? 'This demo keeps its data in this browser only. Do not put real accounts in it.' : 'Each book is one file on this computer. The file has no password, so keep disk encryption on.'}</p>
             <ul className="tasks">
-              <Task name="Export" about="Saves a copy of this book as a file. The copy has no password."><button onClick={() => attempt(download, say)}>Export everything</button></Task>
-              <Task name="Restore" about="Replaces this book with a copy you exported."><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button></Task>
-              <Task name="Empty" about={`Removes everything in ${book.name} and keeps the empty book.`}><button className="danger" onClick={() => open(<DeleteEverything />)}>Delete everything</button></Task>
-              {books.length > 1 && <Task name="Delete" about={`Removes ${book.name} itself. Your other books stay.`}><button className="danger" onClick={() => open(<DeleteBook />)}>Delete this book</button></Task>}
+              <Task name="Export" about="Saves a copy of this book as a file. The copy has no password."><button onClick={() => attempt(download, say)}><Mark name="save" />Export everything</button></Task>
+              <Task name="Restore" about="Replaces this book with a copy you exported."><button onClick={() => open(<RestoreBackup />)}><Mark name="back" />Restore a backup</button></Task>
+              <Task name="Empty" about={`Removes everything in ${book.name} and keeps the empty book.`}><button className="danger" onClick={() => open(<DeleteEverything />)}><Mark name="remove" />Delete everything</button></Task>
+              {books.length > 1 && <Task name="Delete" about={`Removes ${book.name} itself. Your other books stay.`}><button className="danger" onClick={() => open(<DeleteBook />)}><Mark name="remove" />Delete this book</button></Task>}
             </ul>
           </section>
         </div>

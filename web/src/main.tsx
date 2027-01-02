@@ -16,6 +16,7 @@ import { BookShelf, lookData, Mini } from './books.tsx'
 import { CardPage } from './cards.tsx'
 import { ComingUp } from './dues.tsx'
 import { MailContext, useMail } from './inbox.tsx'
+import { Mark } from './icons.tsx'
 import { LoansPage } from './loans.tsx'
 import { RepeatingPage } from './repeating.tsx'
 import { AddEntry, ImportStatement } from './dialogs.tsx'
@@ -74,8 +75,8 @@ function App({ books, book, reload, turnTo }: AppProps) {
         <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
         <ComingUp />
         <div className="spine-actions">
-          <button onClick={() => setDialog(<ImportStatement />)}><span className="full">Add statement</span><span className="brief">+ Statement</span></button>
-          <button onClick={() => setDialog(<AddEntry />)} disabled={!ledger.setup.accounts.length}><span className="full">Add entry</span><span className="brief">+ Entry</span></button>
+          <button onClick={() => setDialog(<ImportStatement />)}><span className="full"><Mark name="file" />Add statement</span><span className="brief">+ Statement</span></button>
+          <button onClick={() => setDialog(<AddEntry />)} disabled={!ledger.setup.accounts.length}><span className="full"><Mark name="add" />Add entry</span><span className="brief">+ Entry</span></button>
         </div>
       </nav>
       <main id="main" tabIndex={-1}>

@@ -9,7 +9,7 @@ import { PaceChart, YearChart } from './charts.tsx'
 import { DueList } from './dues.tsx'
 import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
-import { Icon } from './icons.tsx'
+import { Icon, Mark } from './icons.tsx'
 import { MailOffer, PasteMail, ToCheck } from './inbox.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
@@ -131,7 +131,7 @@ function Start() {
   return (
     <><MailOffer /><Empty title="Start with one statement">
       <p>Download a CSV from your bank or card, add it here, and this page fills in. Everything stays in one file on this computer.</p>
-      <p className="row-actions"><button className="primary" onClick={() => open(<EditAccount />)}>Add an account</button><button onClick={() => open(<ImportStatement />)}>Add a statement</button><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button></p>
+      <p className="row-actions"><button className="primary" onClick={() => open(<EditAccount />)}><Mark name="add" />Add an account</button><button onClick={() => open(<ImportStatement />)}><Mark name="add" />Add a statement</button><button onClick={() => open(<RestoreBackup />)}><Mark name="back" />Restore a backup</button></p>
     </Empty></>
   )
 }
@@ -177,8 +177,8 @@ export function AccountsPage() {
           <div><dt>Limit used</dt><dd>{limitUsed(a, setup.bills)}</dd></div>
         </dl>
         <p className="row-actions">
-          <button onClick={() => go('card', { id: a.id })}>Bills and benefits</button>
-          {bill && <button onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
+          <button onClick={() => go('card', { id: a.id })}><Mark name="list" />Bills and benefits</button>
+          {bill && <button onClick={() => act(() => api(`bills/${bill.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}><Mark name="tick" />Mark paid</button>}
         </p>
       </li>
     )
@@ -188,7 +188,7 @@ export function AccountsPage() {
   const banks = open_.filter((a) => a.kind !== 'card'), cards = open_.filter((a) => a.kind === 'card')
   return (
     <>
-      <PageHead title="Cards and accounts" tools={<div className="head-tools"><button onClick={() => open(<EditAccount />)}>Add account</button><button className="primary" onClick={() => open(<EditAccount start="card" />)}>Add card</button></div>} figure={stand.held}
+      <PageHead title="Cards and accounts" tools={<div className="head-tools"><button onClick={() => open(<EditAccount />)}><Mark name="add" />Add account</button><button className="primary" onClick={() => open(<EditAccount start="card" />)}><Mark name="add" />Add card</button></div>} figure={stand.held}
         label={stand.missing ? `In your accounts, ${stand.missing} without an opening balance` : 'In your accounts'} facts={setup.accounts.length ? [['Owed on cards', rupees(stand.cards)], ['Owed on loans', rupees(stand.loans)]] : []} />
       {setup.accounts.length === 0 && <Empty title="No accounts yet"><p>Add each bank account and credit card you use. Only the last four digits are ever stored.</p></Empty>}
       {setup.accounts.length > 0 && !threaded && <Standing />}
@@ -201,7 +201,7 @@ export function AccountsPage() {
               <tr key={a.id}><td><strong>{a.name}</strong>{a.last4 && <small> ends {a.last4}</small>}</td>
                 <td className="right">{a.balance === null ? <button className="link" onClick={() => open(<EditAccount account={a} />)}>Set opening balance</button> : <Money paise={a.balance} exact />}</td>
                 <td>{a.count ? `${a.count.toLocaleString('en-IN')} ${a.count === 1 ? 'entry' : 'entries'}, up to ${day(a.lastDate!, setup.today)}` : 'None yet'}</td>
-                <td className="right"><button onClick={() => go('transactions', { account: a.id })}>See entries</button> <button onClick={() => open(<EditAccount account={a} />)}>Edit</button></td></tr>
+                <td className="right"><button onClick={() => go('transactions', { account: a.id })}><Mark name="list" />See entries</button> <button onClick={() => open(<EditAccount account={a} />)}><Mark name="edit" />Edit</button></td></tr>
             ))}</tbody></table></div>
         </section>
       )}
@@ -232,7 +232,7 @@ export function TransactionsPage({ route }: { route: Route }) {
   const filtered = now.month || now.account || now.category || now.q
   return (
     <>
-      <PageHead title="Transactions" tools={<button onClick={() => open(<PasteMail />)}>Paste a message</button>} />
+      <PageHead title="Transactions" tools={<button onClick={() => open(<PasteMail />)}><Mark name="paste" />Paste a message</button>} />
       {!filtered && <ToCheck />}
       <div className="filters">
         <input ref={search} type="search" placeholder="Search a name, note or amount" aria-label="Search" title="Press / to search" value={q} onChange={(e) => setQ(e.target.value)} />

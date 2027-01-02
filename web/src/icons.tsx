@@ -65,3 +65,14 @@ const DRAWN: Record<IconName, [gold: string, ink: string]> = {
 
 /** One of our own pictures. It repeats what the words beside it say, so it is hidden from screen readers. */
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path className="gold" d={DRAWN[name][0]} /><path d={DRAWN[name][1]} /></svg>
+
+/** What a button does, as lines only, so that it takes the colour of the button's own words. */
+const MARKS = {
+  add: 'M12 5.5v13M5.5 12h13', clear: 'M2.5 12.5 7 17l9.5-9.500M12 16.500l.5.5L22 7.5', skip: 'M5 6l7 6-7 6M13 6l7 6-7 6', file: 'M6 3.500h8l4.5 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h6',
+  paste: 'M9 5H5.500v15.500h13V5H15M9 3h6v4H9zM9 12h6M9 16h4', down: 'M6 9.500l6 6 6-6', up: 'M6 14.500l6-6 6 6', tick: 'M5 12.500l4.5 4.500L19 7.5', edit: 'M4.5 19.500l1-4.500L16 4.500l3.5 3.500L9 18.500zM13.5 7l3.5 3.5',
+  remove: 'M4.5 7h15M9.5 7V4.500h5V7M6.5 7l1 13h9l1-13M10.5 11v5.500M13.5 11v5.5', list: 'M4 7h16M4 12h16M4 17h10', mail: 'M3.5 6h17v12.500h-17zM4 6.500l8 6.5 8-6.5', save: 'M12 4v11M7.5 10.5 12 15l4.5-4.500M4.5 19.500h15', back: 'M8.5 4.5 4 9l4.5 4.500M4 9h10a5.5 5.5 0 0 1 0 11h-4',
+}
+export type MarkName = keyof typeof MARKS
+
+/** The small picture in front of a button's words. */
+export const Mark = ({ name }: { name: MarkName }) => <svg className="mark" viewBox="0 0 24 24" aria-hidden="true"><path d={MARKS[name]} /></svg>

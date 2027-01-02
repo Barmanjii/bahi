@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { addDays, daysBetween } from '../../shared/dates.ts'
 import type { Due, DueGroup } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { groupIcon, RenameGroup } from './groups.tsx'
@@ -47,9 +48,9 @@ export function DueList({ dues }: { dues: Due[] }) {
           <span className="when">{when(d)}</span>
           <span className="what">{d.kind === 'bill' ? <a href={`#/card?id=${d.accountId}&bill=${d.id}`}>{d.name}</a> : d.kind === 'planned' ? <button className="link" onClick={() => open(<EditPlanned plan={setup.planned.find((p) => p.id === d.id)} />)}>{d.name}</button> : d.name}<small>{about(d, grouped)}</small></span>
           <span className="how-much"><Money paise={d.amount} />
-            {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}>Mark paid</button>}
-            {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}>Mark paid</button>}
-            {d.kind === 'planned' && <button className="small" onClick={() => act(() => api(`planned/${d.id}/paid`, 'POST', { dueOn: d.date }), `${d.name} marked as paid`)}>Mark paid</button>}
+            {d.kind === 'bill' && <button className="small" onClick={() => act(() => api(`bills/${d.id}`, 'PATCH', { paid: true }), 'Bill marked as paid')}><Mark name="tick" />Mark paid</button>}
+            {d.kind === 'policy' && <button className="small" onClick={() => act(() => api(`policies/${d.id}/paid`, 'POST', { dueOn: d.date }), 'Premium marked as paid')}><Mark name="tick" />Mark paid</button>}
+            {d.kind === 'planned' && <button className="small" onClick={() => act(() => api(`planned/${d.id}/paid`, 'POST', { dueOn: d.date }), `${d.name} marked as paid`)}><Mark name="tick" />Mark paid</button>}
           </span>
         </li>
       ))}

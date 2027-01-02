@@ -5,7 +5,7 @@ import { MONTHS } from '../../shared/policies.ts'
 import type { AppRow, DueGroup, Planned } from '../../shared/types.ts'
 import { Sticker } from './feed.tsx'
 import { builtIn, groupIcon, GroupPicker, RenameGroup } from './groups.tsx'
-import { Icon } from './icons.tsx'
+import { Icon, Mark } from './icons.tsx'
 import { api, day, go, rupees, useData } from './lib.ts'
 import { EditPlanned } from './planned.tsx'
 import { EVERY } from './policies.tsx'
@@ -68,7 +68,7 @@ export function RepeatingPage() {
   const spent = Math.round(aMonth(active.filter((r) => r.group !== 'sip')) + monthly(plans.filter((p) => p.group !== 'sip')))
   return (
     <>
-      <PageHead title="Repeating charges" tools={<div className="head-tools">{!threaded && groups.length > 0 && <p className="head-note">About <b>{rupees(spent)}</b> a month, without SIPs</p>}<button className="primary" onClick={() => open(<EditPlanned />)}>Add a payment</button></div>}
+      <PageHead title="Repeating charges" tools={<div className="head-tools">{!threaded && groups.length > 0 && <p className="head-note">About <b>{rupees(spent)}</b> a month, without SIPs</p>}<button className="primary" onClick={() => open(<EditPlanned />)}><Mark name="add" />Add a payment</button></div>}
         label="Leaves every month, without SIPs" figure={groups.length ? spent : null} facts={groups.map((g) => [g.label, rupees(Math.round(g.month))])} />
       {data.length === 0 && !groups.length && <Empty title="No repeating charges found yet"><p>Add your rent and SIPs here. Three monthly payments to the same app, at about the same price, are enough to show up here.</p></Empty>}
       <div className="app-map">

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { iconFor } from '../../shared/icons.ts'
 import type { InboxItem, MailBox, Mailboxes } from '../../shared/types.ts'
+import { Mark } from './icons.tsx'
 import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { WhoContext } from './login.tsx'
@@ -190,7 +191,7 @@ export function MailOffer() {
   if (no || setup.mail.boxes.length) return null
   return (
     <aside className="mail-offer paper"><Sticker icon="mail" /><p><b>Let your bank's mails fill this in</b><small>Connect Gmail and payments and bills come in by themselves.</small></p>
-      <div className="head-tools"><button onClick={() => { localStorage.setItem(key, ''); setNo(true) }}>No thanks</button><button className="primary" onClick={() => open(<ConnectGmail />)}>Connect Gmail</button></div></aside>
+      <div className="head-tools"><button onClick={() => { localStorage.setItem(key, ''); setNo(true) }}>No thanks</button><button className="primary" onClick={() => open(<ConnectGmail />)}><Mark name="mail" />Connect Gmail</button></div></aside>
   )
 }
 
@@ -198,7 +199,7 @@ const SHOWN = 4
 /** A list that shows its first few rows until asked for the rest. */
 function Rows({ children }: { children: ReactNode[] }) {
   const [all, setAll] = useState(false)
-  return <><ul>{all ? children : children.slice(0, SHOWN)}</ul>{!all && children.length > SHOWN && <p className="rest"><button onClick={() => setAll(true)}>Show {children.length - SHOWN} more</button></p>}</>
+  return <><ul>{all ? children : children.slice(0, SHOWN)}</ul>{!all && children.length > SHOWN && <p className="rest"><button onClick={() => setAll(true)}><Mark name="down" />Show {children.length - SHOWN} more</button></p>}</>
 }
 
 /** Payments and bills found in mails, waiting for a yes or a no on top of the entries. */
@@ -239,12 +240,12 @@ export function ToCheck() {
       </li>
     )
   }
-  const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}>Open its PDF</button>
+  const openPdf = (i: InboxItem) => i.attached && <button onClick={() => open(<ImportStatement mail={i} />)}><Mark name="file" />Open its PDF</button>
   return (
     <section className="to-check" aria-label="To check">
       <header><h2>{data.length} to check</h2><div className="head-tools">
         <button aria-expanded={!hidden} onClick={() => { localStorage.setItem('to-check', hidden ? '' : 'hidden'); setHidden(!hidden) }}>{hidden ? 'Show' : 'Hide'}</button>
-        {fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}>Add all {fresh.length}</button>}
+        {fresh.length > 1 && <button className="primary" onClick={() => add(fresh)}><Mark name="add" />Add all {fresh.length}</button>}
       </div></header>
       {reading}
       {!hidden && <div className="check-groups">
@@ -253,7 +254,7 @@ export function ToCheck() {
           <h3>{nameOf(id)}</h3>
           <Rows>{items.map((i) => row(i, <>
             {i.kind === 'entry' && <select aria-label={`Category for ${i.who}`} value={categoryOf(i) ?? ''} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value ? Number(e.target.value) : null })}><CategoryOptions blank="Not sorted yet" /></select>}
-            {openPdf(i)}<button onClick={() => skip([i])}>Skip</button><button className="primary" onClick={() => add([i])}>Add</button>
+            {openPdf(i)}<button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button><button onClick={() => add([i])}><Mark name="add" />Add</button>
           </>))}</Rows>
         </section>
       ))}
@@ -262,19 +263,19 @@ export function ToCheck() {
           <h3>{last4 ? `Ending ${last4}, not in your book yet` : 'No card or account named'}</h3>
           {last4 && <div className="which"><label>Which one is it? <select value="" onChange={(e) => act(() => api('inbox/account', 'POST', { last4, accountId: Number(e.target.value) }), 'Remembered for the next mails too')}>
             <option value="">Choose</option>{setup.accounts.filter((a) => !a.closed && a.kind !== 'cash').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-            <button onClick={() => open(<EditAccount start="card" last4={last4} />)}>Add a new card</button></div>}
-          <Rows>{items.map((i) => row(i, <button onClick={() => skip([i])}>Skip</button>))}</Rows>
+            <button onClick={() => open(<EditAccount start="card" last4={last4} />)}><Mark name="add" />Add a new card</button></div>}
+          <Rows>{items.map((i) => row(i, <button className="quiet" onClick={() => skip([i])}><Mark name="skip" />Skip</button>))}</Rows>
         </section>
       ))}
       {same.length > 0 && (
         <section className="sheet inbox">
-          <h3><span>Already in your book</span><button onClick={() => add(same)}>Clear {same.length === 1 ? 'it' : `all ${same.length}`}</button></h3>
-          <Rows>{same.map((i) => row(i, <button onClick={() => add([i], true)}>Add anyway</button>))}</Rows>
+          <h3><span>Already in your book</span><button onClick={() => add(same)}><Mark name="clear" />Clear {same.length === 1 ? 'it' : `all ${same.length}`}</button></h3>
+          <Rows>{same.map((i) => row(i, <button className="quiet" onClick={() => add([i], true)}><Mark name="add" />Add anyway</button>))}</Rows>
         </section>
       )}
       {unread.length > 0 && (
         <section className="sheet inbox">
-          <h3><span>Could not read</span><button onClick={() => skip(unread)}>Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h3>
+          <h3><span>Could not read</span><button onClick={() => skip(unread)}><Mark name="clear" />Clear {unread.length === 1 ? 'it' : `all ${unread.length}`}</button></h3>
           <p className="hint">These are about money, but nothing could be taken from their text. Open the attached statement here, or add what matters by hand.</p>
           <Rows>{unread.map((i) => <li key={i.id} className={going.has(i.id) ? 'going' : undefined}><Sticker icon="mail" /><span className="who"><b>{i.subject}</b><small>{day(i.receivedOn, setup.today)}, from {i.sender}</small></span>{i.attached && <span className="inbox-actions">{openPdf(i)}</span>}</li>)}</Rows>
         </section>

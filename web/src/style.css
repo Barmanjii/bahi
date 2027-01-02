@@ -50,10 +50,14 @@ small { font-size: var(--small); color: var(--ink-2); }
 main:focus { outline: none; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-button { display: inline-block; min-height: 36px; padding: 5px 14px; border: 1px solid var(--crease); border-radius: 6px; background: var(--page); cursor: pointer; text-decoration: none; font-weight: 500; }
-button:hover { background: var(--press); }
+/* Three kinds: .primary is the main thing to do and comes once, a plain button is a light tint of the same colour, and .quiet has no box */
+button { display: inline-block; min-height: 40px; padding: 5px 14px; border: 1px solid transparent; border-radius: 8px; background: var(--tint, color-mix(in srgb, var(--action) 11%, var(--page))); cursor: pointer; text-decoration: none; font-weight: 500; }
+button:hover { background: var(--tint-deep, color-mix(in srgb, var(--action) 21%, var(--page))); }
+.mark { width: 1.2em; height: 1.2em; margin: 0 7px 0 -3px; vertical-align: -.24em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.quiet, .danger { background: none; } .quiet { color: var(--ink-2); } .quiet:hover { background: var(--press); color: var(--ink); } .danger:hover { background: var(--alert-page); }
 button:disabled { opacity: .45; cursor: default; }
-.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.primary { background: var(--action); border-color: var(--action); color: var(--on-action); font-weight: 600; }
+:root:not([data-style="digital"]) .primary:not(.small):not(:focus-visible) { outline: 1px dashed color-mix(in srgb, currentColor 50%, transparent); outline-offset: -5px; }
 .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, #000); }
 .danger { color: var(--alert); } :is(.primary, .sure).danger, .sure.danger:hover { background: light-dark(#a11326, #c62f42); border-color: transparent; color: #fff; }
 .primary:not(.danger):disabled { background: var(--action); } button[aria-busy=true]:disabled { opacity: .8; }
@@ -548,9 +552,9 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   & body { background: var(--cover); isolation: isolate; }
   & body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--cloth), var(--lit); }
   & main { --wide: 1700px; margin: 0; padding-top: 30px; background: none; box-shadow: none; border-radius: 0; color: var(--ink);
-    --ink: #fff; --ink-2: var(--on-cover-2); --page: rgb(0 0 0 / .2); --press: rgb(0 0 0 / .36); --crease: rgb(255 255 255 / .22); --action: var(--thread); --on-action: #2b1d00; --track: rgb(0 0 0 / .28); }
+    --ink: #fff; --ink-2: var(--on-cover-2); --page: rgb(0 0 0 / .2); --press: rgb(0 0 0 / .36); --crease: rgb(255 255 255 / .22); --action: var(--thread); --on-action: #2b1d00; --track: rgb(0 0 0 / .28); --tint: rgb(0 0 0 / .3); --tint-deep: rgb(0 0 0 / .46); }
   & main :is(.sheet, .chart, .card, .loan, .app-group, .ledger, .dues, .paper) {
-    --ink: var(--p-ink); --ink-2: var(--p-ink-2); --page: var(--p-page); --press: var(--p-press); --crease: var(--p-crease); --action: var(--p-action); --on-action: var(--p-on-action); --track: var(--p-track); color: var(--ink); }
+    --ink: var(--p-ink); --ink-2: var(--p-ink-2); --page: var(--p-page); --press: var(--p-press); --crease: var(--p-crease); --action: var(--p-action); --on-action: var(--p-on-action); --track: var(--p-track); --tint: initial; --tint-deep: initial; color: var(--ink); }
   & main option, & main optgroup { background: var(--p-page); color: var(--p-ink); }
   & main input::placeholder { color: var(--ink-2); }
   & .demo { background: rgb(0 0 0 / .24); color: var(--on-cover); }
@@ -631,7 +635,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .side + .side { border-left: 0; border-top: 1px solid var(--crease); box-shadow: none; }
   .balance { padding: 14px 18px; } .balance strong { font-size: var(--head); }
   .wide-only { display: none; } .on-phone { display: inline-block; } .cuts li { grid-template-columns: auto minmax(0, 1fr) auto; } .cuts .sticker { display: none; } .spine a[data-near] { background: var(--cover-deep); color: var(--on-cover); }
-  .inbox { padding-inline: 16px; } .inbox li { grid-template-columns: 44px minmax(0, 1fr) auto; } .mailbox li, .mail-offer { grid-template-columns: 44px minmax(0, 1fr); } .mailbox li .head-tools, .mail-offer .head-tools { grid-column: 2; } .inbox .amt { min-width: 0; } .inbox-actions { grid-column: 2 / -1; } .inbox-actions select { flex: 1; width: 0; min-width: 0; } .inbox-actions:empty { display: none; }
+  .inbox { padding-inline: 16px; } .inbox li { grid-template-columns: 44px minmax(0, 1fr) auto; } .mailbox li, .mail-offer { grid-template-columns: 44px minmax(0, 1fr); } .mailbox li .head-tools, .mail-offer .head-tools { grid-column: 2; } .inbox .amt { min-width: 0; } .inbox-actions { grid-column: 2 / -1; } .inbox-actions select { flex: 1; width: 0; min-width: 0; } .inbox-actions:empty { display: none; } .inbox-actions select ~ button .mark { display: none; } :is(.head-tools, .page-head) > button { white-space: nowrap; }
   .entries li { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 9px 16px; gap: 0 12px; } .entries h2, .rest-days { padding-inline: 16px; }
   .entries .sticker { grid-row: 1 / 3; } .entries .who { grid-column: 2; grid-row: 1; } .entries .who small { display: none; } .entries .amt { grid-column: 3; grid-row: 1; } .entries .cat { grid-column: 2 / -1; grid-row: 2; font-size: var(--small); }
   .banks, .banks tbody { display: block; } .banks thead { display: none; }
