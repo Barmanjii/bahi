@@ -135,8 +135,11 @@ export function toMail(m: Message): Mail | null {
   // Google writes its own result on top. Quoted parts are left out, because the sender chooses them.
   const checks = header('authentication-results').replace(/"[^"]*"/g, '')
   if (!fromBank(from) || /\bdmarc=fail/i.test(checks)) return null
+  // The pass has to be for the address shown here, because a mail can name more than one sender.
+  const passed = checks.match(/^\s*mx\.google\.com;.*;\s*dmarc=pass\b[^;]*?\bheader\.from=([\w.-]+)/is)?.[1].toLowerCase(), domain = from.split('@').at(-1)!.toLowerCase()
+  const proven = passed !== undefined && (domain === passed || domain.endsWith(`.${passed}`))
   const day = new Date(Number(m.internalDate)), pad = (n: number) => String(n).padStart(2, '0')
-  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, proven: /^\s*mx\.google\.com;.*;\s*dmarc=pass\b/is.test(checks) }
+  const mail = { id: `gmail:${m.id}`, from, subject: header('subject'), date: `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, proven }
   // Some banks send a plain copy that says nothing, so the copy that can be read wins.
   const texts = bodies(m.payload), good = texts.find((text) => { const r = readMail({ ...mail, text }); return r && r.kind !== 'unread' })
   return { ...mail, text: good ?? texts.join('\n\n') }

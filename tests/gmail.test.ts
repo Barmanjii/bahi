@@ -138,14 +138,15 @@ test('payments go in by themselves only when asked to, for a known card, and a p
   assert.equal((await call('GET', 'setup')).json.mail.auto, true)
 
   // Not proven by Google, and one where the sender only claims it is.
-  google.messages.push(message('a4', 'alerts@neem.bank.in', spent('NO PROOF', 40)), message('a5', 'alerts@neem.bank.in', spent('CLAIMED', 50), proof('mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass"@example.com')))
+  google.messages.push(message('a4', 'alerts@neem.bank.in', spent('NO PROOF', 40)), message('a5', 'alerts@neem.bank.in', spent('CLAIMED', 50), proof('mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass"@example.com')),
+    message('a8', 'x@example.com, <alerts@neem.bank.in>', spent('TWO SENDERS', 60), proof('mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=example.com')))
   // A statement and its reminder are one bill.
   const bill = `Your statement for the card ending 4821 is ready. Total amount due: Rs 900.00. Minimum amount due: Rs 60.00. Payment due date: ${dmy}.`
   google.messages.push(message('a6', 'alerts@neem.bank.in', bill, good), message('a7', 'alerts@neem.bank.in', bill, good))
   await call('POST', 'gmail/read', {})
   assert.equal((await call('GET', 'transactions')).json.count, 2)
   assert.equal((await call('GET', 'setup')).json.bills.length, 1)
-  assert.deepEqual((await call('GET', 'inbox')).json.map((i: any) => i.amount).sort(), [-4000, -5000, -25000].sort())
+  assert.deepEqual((await call('GET', 'inbox')).json.map((i: any) => i.amount).sort(), [-4000, -5000, -6000, -25000].sort())
 })
 
 test('a payment told by mail and by SMS is one payment, whichever comes first', async () => {
