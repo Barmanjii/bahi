@@ -283,7 +283,6 @@ export function YearPage({ route }: { route: Route }) {
         facts={count ? [['Came in', rupees(total.in)], ['Spent', rupees(total.spend)], ['To loans', rupees(total.loan)], ['Invested', rupees(total.invest)]] : []}
         tools={<div className="head-tools">
           <div className="switch" role="group" aria-label="Which months"><button aria-pressed={last} onClick={() => start('last')}>12 months</button><button aria-pressed={kind === 'january'} onClick={() => start('january')}>Jan to Dec</button><button aria-pressed={kind === 'april'} onClick={() => start('april')}>Apr to Mar</button></div>
-          <button className="on-phone" onClick={() => go('patterns')}>Spend less</button>
           <Stepper label="year" back={step(-1)} next={step(1)} />
         </div>} />
       {count === 0 ? <Empty title={`Nothing recorded in ${last && now ? 'the last 12 months' : title}`} /> : <>
