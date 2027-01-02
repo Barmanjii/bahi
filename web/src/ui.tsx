@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Book } from '../../shared/look.ts'
 import type { Setup } from '../../shared/types.ts'
@@ -44,39 +44,68 @@ export function Dialog({ title, stage, children }: { title: string; stage?: Reac
   const ref = useRef<HTMLDialogElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const id = useId()
-  useEffect(() => { ref.current?.showModal() }, [])
+  const typed = useRef(false), held = useRef(false), [asking, setAsking] = useState(false)
+  const hold = useCallback((on: boolean) => { held.current = on }, [])
+  useEffect(() => {
+    ref.current?.showModal()
+    // On a touch screen this would push the keyboard over the form before it is read.
+    if (matchMedia('(pointer: fine)').matches) page.current?.querySelector<HTMLInputElement>('[data-first=true]')?.focus()
+  }, [])
+  const leave = () => { if (held.current) return; if (typed.current) setAsking(true); else ref.current?.close() }
   return (
-    <dialog ref={ref} aria-labelledby={id} onClose={close} onMouseDown={(e) => { if (e.target === ref.current) ref.current?.close() }}>
-      <div className="dialog-body" ref={page}>
-        <header><h2 id={id}>{title}</h2><button className="shut" type="button" aria-label="Close" onClick={() => ref.current?.close()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg></button></header>
+    <dialog ref={ref} aria-labelledby={id} onClose={close} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); leave() }} onMouseDown={(e) => { if (e.target === ref.current) leave() }}>
+      <div className="dialog-body" ref={page} onInput={(e) => { if ((e.target as Element).closest('form .fields')) typed.current = true }}>
+        <header><h2 id={id}>{title}</h2><button className="shut" type="button" aria-label="Close" onClick={leave}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg></button></header>
         {stage && <div className="stage">{stage}</div>}
-        <div className="dialog-page">{children}</div>
+        <div className="dialog-page"><Hold.Provider value={hold}>{children}</Hold.Provider></div>
+        {asking && <div className="leave" role="alertdialog" aria-label="Close without saving?"><p>Close without saving?</p><button type="button" ref={focusHere} onClick={() => setAsking(false)}>Keep editing</button><button type="button" className="primary danger" onClick={() => ref.current?.close()}>Discard</button></div>}
         {pen !== 'none' && <WritingPen inside={page} kind={pen} />}
       </div>
     </dialog>
   )
 }
 
-/** A form that shows the server's reason when saving fails and never saves twice. `watch` hears every change as it is typed. */
-export function Form({ save, action, done, children, extra, writes, watch }: { watch?: (f: FormData) => void;  save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode; writes?: (f: FormData) => Writing }) {
+/** Moves the focus without moving the page. */
+const focusHere = (e: HTMLElement | null) => e?.focus({ preventScroll: true })
+
+/** Keeps the dialog open while something is being saved. */
+const Hold = createContext<(on: boolean) => void>(() => {})
+
+/** Runs one thing at a time, and gives whether it is running and why the last one failed. */
+function useSaving() {
+  const hold = useContext(Hold), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true); setError(''); hold(true)
+    try { await work() } catch (reason) { setError((reason as Error).message); setBusy(false) }
+    hold(false)
+  }
+  return { busy, error, run }
+}
+
+/** A form that shows the server's reason when saving fails and never saves twice. `watch` hears every change as it is typed. `danger` is for one that deletes. */
+export function Form({ save, action, done, children, extra, writes, watch, danger }: { watch?: (f: FormData) => void; save: (f: FormData) => Promise<unknown>; action: string; done: string; children: ReactNode; extra?: ReactNode; writes?: (f: FormData) => Writing; danger?: boolean }) {
   const { changed, say, close } = useLedger()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const { busy, error, run } = useSaving()
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setBusy(true)
-    setError('')
     const filled = new FormData(e.currentTarget)
-    try { await save(filled); changed(); say(done, writes?.(filled)); close() }
-    catch (reason) { setError((reason as Error).message); setBusy(false) }
+    void run(async () => { await save(filled); changed(); say(done, writes?.(filled)); close() })
   }
   return (
     <form onSubmit={submit} onInput={watch && ((e) => watch(new FormData(e.currentTarget)))}>
       <div className="fields">{children}</div>
-      {error && <Problem text={error} />}
-      <footer>{extra}<button className="primary" disabled={busy}>{action}</button></footer>
+      <footer>{error && <Problem text={error} />}{extra}<button className={danger ? 'primary danger' : 'primary'} disabled={busy} aria-busy={busy}>{action}</button></footer>
     </form>
   )
+}
+
+/** A button in a dialog that does one thing and closes it. It says in the dialog why it failed. With `sure` it asks once more first. */
+export function ActButton({ work, done, sure, disabled, className, children }: { work: () => Promise<unknown>; done: string; sure?: string; disabled?: boolean; className?: string; children: ReactNode }) {
+  const { changed, say, close } = useLedger()
+  const { busy, error, run } = useSaving()
+  const [asked, setAsked] = useState(false)
+  const press = () => { if (sure && !asked) setAsked(true); else void run(async () => { await work(); changed(); say(done); close() }) }
+  return <>{error && <Problem text={error} />}<button type="button" className={asked ? `${className} sure` : className} disabled={disabled || busy} aria-busy={busy} onClick={press}>{asked ? sure : children}</button></>
 }
 
 /** Two or three choices side by side, one of them picked. */
@@ -92,8 +121,8 @@ export function Choice<T extends string>({ label, options, value, pick }: { labe
 export function Field({ label, hint, children, wide, big }: { label: string; hint?: string; children: ReactNode; wide?: boolean; big?: boolean }) {
   return <label className={`field${wide || big ? ' wide' : ''}${big ? ' big' : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
 }
-export const AmountInput = ({ name, value, required, autoFocus }: { name: string; value?: number | null; required?: boolean; autoFocus?: boolean }) =>
-  <span className="amount-input"><i aria-hidden="true">₹</i><input name={name} inputMode="decimal" autoComplete="off" defaultValue={value === null || value === undefined ? '' : value / 100} required={required} autoFocus={autoFocus} /></span>
+export const AmountInput = ({ name, value, required, first }: { name: string; value?: number | null; required?: boolean; first?: boolean }) =>
+  <span className="amount-input"><i aria-hidden="true">₹</i><input name={name} inputMode="decimal" autoComplete="off" defaultValue={value === null || value === undefined ? '' : value / 100} required={required} data-first={first} /></span>
 
 /** Reads an amount field. Blank gives null, nonsense gives a clear error. */
 export function money(f: FormData, key: string, label: string): number | null {

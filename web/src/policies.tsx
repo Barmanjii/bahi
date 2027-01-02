@@ -8,7 +8,7 @@ import { Sticker } from './feed.tsx'
 import { GroupPicker } from './groups.tsx'
 import { api, day, go, monthName, monthShort, rupees, short } from './lib.ts'
 import type { Route } from './lib.ts'
-import { AccountSelect, AmountInput, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, idIn, money, str, useLedger } from './ui.tsx'
+import { ActButton, AccountSelect, AmountInput, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
 const TYPES: Record<Policy['kind'], string> = { health: 'Health', life: 'Life', vehicle: 'Vehicle', other: 'Other' }
 const PICTURE: Record<Policy['kind'], IconName> = { health: 'stethoscope', life: 'heart', vehicle: 'scooter', other: 'shield' }
@@ -95,7 +95,6 @@ export function InsurancePage({ route }: { route: Route }) {
 }
 
 function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Whose }) {
-  const { close } = useLedger(), act = useAct()
   const [into, setInto] = useState('')
   const [who, setWho] = useState<Whose>(p?.whose ?? whose)
   return (
@@ -107,7 +106,7 @@ function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Wh
         <Choice label="Whose" options={WHOSE} value={who} pick={setWho} />
         <Field label="Type"><select name="kind" defaultValue={p?.kind ?? 'health'}>{Object.entries(TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Who or what it covers"><input name="covers" defaultValue={p?.covers ?? ''} maxLength={100} autoComplete="off" /></Field>
-        <Field label="Name" wide><input name="name" defaultValue={p?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label="Name" wide><input name="name" defaultValue={p?.name} data-first={!p} required maxLength={60} autoComplete="off" /></Field>
         <Field label="Premium" hint="With tax"><AmountInput name="premium" value={p?.premium} required /></Field>
         <Field label="Paid"><select name="every" defaultValue={p?.every ?? 'year'}>{Object.entries(EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Next premium or renewal"><input type="date" name="due" defaultValue={p?.dueOn ?? ''} /></Field>
@@ -125,7 +124,7 @@ function EditPolicy({ policy: p, whose = 'mine' }: { policy?: Policy; whose?: Wh
         <div className="merge">
           <label htmlFor="move">Not insurance? Move it to your repeating charges</label>
           <GroupPicker id="move" value={into} pick={setInto} blank="Choose a group" />
-          <button disabled={!into.trim()} onClick={async () => { if (await act(() => api(`policies/${p.id}/move`, 'POST', { group: into }), `${p.name} moved`)) close() }}>Move</button>
+          <ActButton disabled={!into.trim()} done={`${p.name} moved`} work={() => api(`policies/${p.id}/move`, 'POST', { group: into })}>Move</ActButton>
         </div>
       )}
     </Dialog>

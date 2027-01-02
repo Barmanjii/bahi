@@ -35,7 +35,7 @@ export function RenameGroup({ label }: { label: string }) {
   return (
     <Dialog title={`Rename ${label}`}>
       <Form action="Save name" done="Group renamed" save={(f) => api('groups', 'PUT', { from: label, to: str(f, 'to') })}>
-        <Field label="Name" wide><input name="to" defaultValue={label} required maxLength={40} autoComplete="off" autoFocus /></Field>
+        <Field label="Name" wide><input name="to" defaultValue={label} required maxLength={40} autoComplete="off" data-first /></Field>
       </Form>
     </Dialog>
   )

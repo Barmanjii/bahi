@@ -12,7 +12,7 @@ function PasteMail() {
   return (
     <Dialog title="Paste a message">
       <Form action="Read it" done="Found. Check it in the inbox" save={(f) => api('inbox', 'POST', { text: str(f, 'text') })}>
-        <Field label="What the bank sent" hint="One mail, or any number of SMS messages. Only the payments and bills found in them are kept." wide><textarea name="text" rows={8} required maxLength={20000} autoFocus /></Field>
+        <Field label="What the bank sent" hint="One mail, or any number of SMS messages. Only the payments and bills found in them are kept." wide><textarea name="text" rows={8} required maxLength={20000} data-first /></Field>
       </Form>
     </Dialog>
   )

@@ -45,7 +45,7 @@ export function NewBook() {
     <Dialog title="New book">
       <p className="hint">Each book has its own accounts, entries and loans. Nothing is shared between books.</p>
       <Form action="Create book" done="Book created" save={async (f) => turnTo((await request<Book>('books', 'POST', { name: str(f, 'name'), template: str(f, 'template'), look })).id)}>
-        <Field label="Name" wide><input name="name" required maxLength={40} autoComplete="off" autoFocus /></Field>
+        <Field label="Name" wide><input name="name" required maxLength={40} autoComplete="off" data-first /></Field>
         <fieldset className="wide templates"><legend>Categories to start with</legend>
           {Object.entries(TEMPLATES).map(([id, t], i) => <label key={id}><input type="radio" name="template" value={id} defaultChecked={i === 0} /><span><b>{t.name}</b><small>{t.about}</small></span></label>)}
         </fieldset>
@@ -60,8 +60,8 @@ export function DeleteBook() {
   return (
     <Dialog title={`Delete ${book.name}`}>
       <p>The book and everything in it is removed from this computer. Your other books stay. Export a copy first if you may want it back.</p>
-      <Form action="Delete book" done="Book deleted" save={async (f) => { await request(`books/${book.id}`, 'DELETE', { confirm: str(f, 'confirm') }); await turnTo(books.find((b) => b.id !== book.id)!.id) }}>
-        <Field label={`Type ${book.name} to confirm`} wide><input name="confirm" autoComplete="off" autoFocus /></Field>
+      <Form danger action="Delete book" done="Book deleted" save={async (f) => { await request(`books/${book.id}`, 'DELETE', { confirm: str(f, 'confirm') }); await turnTo(books.find((b) => b.id !== book.id)!.id) }}>
+        <Field label={`Type ${book.name} to confirm`} wide><input name="confirm" autoComplete="off" data-first /></Field>
       </Form>
     </Dialog>
   )
@@ -72,7 +72,7 @@ export function RenameBook() {
   return (
     <Dialog title="Rename book">
       <Form action="Save name" done="Name saved" save={async (f) => { await request(`books/${book.id}`, 'PUT', { name: str(f, 'name'), look: book.look }); await reload() }}>
-        <Field label="Name" wide><input name="name" defaultValue={book.name} required maxLength={40} autoComplete="off" autoFocus /></Field>
+        <Field label="Name" wide><input name="name" defaultValue={book.name} required maxLength={40} autoComplete="off" data-first /></Field>
       </Form>
     </Dialog>
   )
