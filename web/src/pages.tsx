@@ -120,7 +120,7 @@ export function MonthPage({ route }: { route: Route }) {
             <div className={t.left < 0 ? 'balance short' : 'balance'}><span>{leftLabel}</span><strong><Money paise={Math.abs(t.left)} /></strong></div>
           )}
         </article>
-        {running && <DueList dues={data.dues} />}
+        {running && <DueList dues={setup.dues} />}
       </div>
     </>
   )

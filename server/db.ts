@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   import_id INTEGER REFERENCES imports(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS transactions_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS transactions_merchant ON transactions(merchant);
+CREATE INDEX IF NOT EXISTS transactions_account ON transactions(account_id, date, amount);
 CREATE TABLE IF NOT EXISTS rules (merchant TEXT PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS bills (
   id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

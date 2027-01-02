@@ -53,8 +53,8 @@ export function categories(db: DatabaseSync): Category[] {
 export function bills(db: DatabaseSync): Bill[] {
   const all = db.prepare('SELECT * FROM bills ORDER BY due_date DESC, id DESC').all() as Row[]
   // Money back on a purchase that became an EMI is not a payment of the bill.
-  const payments = db.prepare(`SELECT t.date, t.amount FROM transactions t JOIN categories c ON c.id = t.category_id
-    WHERE t.account_id = ? AND t.amount > 0 AND c.kind = 'moved' AND ' ' || c.name NOT LIKE '% emi%' AND t.date > ? AND t.date <= ? ORDER BY t.date, t.id`)
+  const payments = Map.groupBy(db.prepare(`SELECT t.account_id, t.date, t.amount FROM transactions t JOIN categories c ON c.id = t.category_id
+    WHERE t.account_id IN (SELECT account_id FROM bills) AND t.amount > 0 AND c.kind = 'moved' AND ' ' || c.name NOT LIKE '% emi%' ORDER BY t.date, t.id`).all() as Row[], (p) => p.account_id)
   return all.map((b) => {
     const total = Number(b.total)
     // Payments between this statement and the next one go towards this bill.
@@ -62,7 +62,8 @@ export function bills(db: DatabaseSync): Bill[] {
       .map((o) => String(o.statement_date)).sort()[0] ?? '9999-12-31'
     let paid = 0
     let covered: string | null = null
-    for (const p of b.statement_date ? payments.all(Number(b.account_id), String(b.statement_date), next) as Row[] : []) {
+    for (const p of b.statement_date ? payments.get(b.account_id) ?? [] : []) {
+      if (String(p.date) <= String(b.statement_date) || String(p.date) > next) continue
       paid += Number(p.amount)
       if (paid >= total) covered ??= String(p.date)
     }
@@ -147,7 +148,8 @@ export function setup(db: DatabaseSync, demo: boolean): Setup {
   const months: string[] = []
   const last = span.b && String(span.b).slice(0, 7) > now ? String(span.b).slice(0, 7) : now
   for (let m = span.a ? String(span.a).slice(0, 7) : now; m <= last; m = addMonths(m, 1)) months.push(m)
-  return { accounts: accounts(db), categories: categories(db), bills: bills(db), cards: cards(db), policies: policies(db), planned: planned(db), groupNames: groupNames(db), groups: groups(db), loans: loans(db), imports: imports(db), today: today(), dues: dues(db), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailboxes(db), months }
+  const known = { accounts: accounts(db), bills: bills(db), policies: policies(db), planned: planned(db), loans: loans(db) }
+  return { ...known, categories: categories(db), cards: cards(db), groupNames: groupNames(db), groups: groups(db), imports: imports(db), today: today(), dues: dues(db, known), demo, waiting: Number(db.prepare("SELECT count(*) AS n FROM inbox WHERE state = 'new'").get()!.n), mail: mailboxes(db), months }
 }
 
 /** Totals by category for a range of dates. */
@@ -221,29 +223,26 @@ export function month(db: DatabaseSync, m: string): MonthView {
     hiddenCardSpend: Number(card.n) ? 0 : all.filter((l) => l.kind === 'moved' && /card/i.test(l.name)).reduce((s, l) => s + l.out, 0),
     pace: { now: pace(db, m), before: pace(db, addMonths(m, -1)) },
     bank: bank(db, m),
-    dues: dues(db),
   }
 }
 
-/** Everything expected to be paid in the next 31 days, plus what is already late. */
-export function dues(db: DatabaseSync): Due[] {
+/** Everything expected to be paid in the next 31 days, plus what is already late. `known` is what the book holds, read once for the whole page. */
+function dues(db: DatabaseSync, known: Pick<Setup, 'accounts' | 'bills' | 'policies' | 'planned' | 'loans'>): Due[] {
   const now = today()
   const until = addDays(now, 31)
-  const all = accounts(db)
-  const title = groupNames(db), names = new Map(all.map((a) => [a.id, a.name]))
-  const cards = new Set(all.filter((a) => a.kind === 'card').map((a) => a.id))
-  const out: Due[] = bills(db).filter((b) => !b.paidOn && b.dueDate <= until)
+  const title = groupNames(db), names = new Map(known.accounts.map((a) => [a.id, a.name]))
+  const cards = new Set(known.accounts.filter((a) => a.kind === 'card').map((a) => a.id))
+  const out: Due[] = known.bills.filter((b) => !b.paidOn && b.dueDate <= until)
     .map((b) => ({ date: b.dueDate, name: `${names.get(b.accountId)} bill`, amount: b.total - b.paid, kind: 'bill', group: 'card', label: title.card, accountId: b.accountId, id: b.id, onCard: false }))
-  for (const l of loans(db)) {
+  for (const l of known.loans) {
     if (l.direction !== 'borrowed' || !l.emi) continue
     const { next } = loanStatus({ ...l, emi: l.emi }, l.payments, addDays(now, -1))
     if (next && next.date <= until) out.push({ ...next, name: l.name, kind: 'loan', group: 'loan', label: title.loan, accountId: l.accountId, id: l.id, onCard: cards.has(l.accountId ?? 0) })
   }
-  const premiums = policies(db).filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
+  const premiums = known.policies.filter((p) => p.dueOn && p.dueOn <= until && (!p.endsOn || p.dueOn <= p.endsOn))
   for (const p of premiums) out.push({ date: p.dueOn!, name: p.name, amount: p.premium, kind: 'policy', group: 'policy', label: title.policy, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
-  const plans = planned(db)
-  for (const p of plans) if (p.dueOn && p.dueOn <= until) out.push({ date: p.dueOn, name: p.name, amount: p.amount, kind: 'planned', group: p.group, label: p.label, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
-  for (const a of notPlanned(apps(db), plans)) {
+  for (const p of known.planned) if (p.dueOn && p.dueOn <= until) out.push({ date: p.dueOn, name: p.name, amount: p.amount, kind: 'planned', group: p.group, label: p.label, accountId: p.accountId, id: p.id, onCard: cards.has(p.accountId ?? 0) })
+  for (const a of notPlanned(apps(db), known.planned)) {
     // A premium on autopay is also found as a repeating charge. It is one payment.
     const premium = premiums.some((p) => p.premium === a.usual && Math.abs(daysBetween(p.dueOn!, a.next)) <= 5 && (p.accountId === null || p.accountId === a.accountId))
     if (a.active && !premium && a.next >= now && a.next <= until) {
