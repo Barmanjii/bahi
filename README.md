@@ -83,7 +83,8 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 - Everything waits in the Inbox until you add it. Tick **Add payments and bills by themselves** to skip that for cards and accounts whose last four digits are in the book. A mail that Google cannot tie to the bank still waits.
 - Only payments that your bank mails about can be found. Load the statement at the end of the month for the rest. What a mail already brought is not added twice. The same payment told by both a mail and an SMS is one entry, matched by its UPI reference, or by account, amount and day when there is none.
 - Mails go straight from Google to your computer. Bahi keeps the payment or bill it found with the mail's sender and subject, not the mail itself.
-- You need your own Google key for now. The dialog has the steps. Google shows a warning because the key's app is not verified by them.
+- Each copy of Bahi needs a Google key once. The dialog has the steps, and takes the file that Google lets you download. It is kept in `google.json` in the data folder. After that, everyone who uses this copy connects with one button.
+- Google shows a warning because the key's app is not verified by them, and allows at most 100 people per key.
 - The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
 
 Alerts are read by wording, so some banks or mail types may not be recognised yet. A statement attached as a PDF can be opened from the Inbox with **Open its PDF**. Bahi fetches it from Gmail at that moment and does not keep the file.

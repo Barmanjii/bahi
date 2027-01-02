@@ -90,7 +90,7 @@ export interface MailBox { email: string | null; readAt: number | null; ended: b
   /** True when what the mails say goes into the book without asking. */
   auto: boolean
   /** True when the app has no Google key of its own, so each person needs theirs. */
-  ownKey: boolean
+  hasKey: boolean
 }
 export interface ImportedFile { id: number; name: string; addedOn: string; count: number }
 export interface Loan {

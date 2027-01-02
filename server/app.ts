@@ -372,12 +372,7 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
   app.post('/api/gmail/connect', async (c) => {
     if (demo || !c.req.header('host')) throw bad('The demo reads made up mails only. Gmail can be connected in your own copy of Bahi.')
     const b = await readBody(c)
-    const key = maybe(b, 'clientId', () => {
-      const id = read.text(b, 'clientId', 'The client ID', 200)
-      if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) throw bad('A client ID ends in .apps.googleusercontent.com. Copy it from Google Cloud.')
-      return { id, secret: read.text(b, 'clientSecret', 'The client secret', 200) }
-    })
-    return c.json({ url: startConnect(db, c.req.header('host')!, Number(read.oneOf(b, 'days', ['30', '90', '365'], 'How far back to read')), key) })
+    return c.json({ url: startConnect(db, c.req.header('host')!, Number(read.oneOf(b, 'days', ['30', '90', '365'], 'How far back to read'))) })
   })
   app.post('/api/gmail/read', async (c) => c.json(await readGmail(db)))
   app.put('/api/gmail/auto', async (c) => { setAuto(db, (await readBody(c)).auto === true); return c.json({ ok: true }) })

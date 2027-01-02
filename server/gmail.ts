@@ -13,11 +13,11 @@ import type { Mail } from './mail.ts'
  */
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
-/** The Google key that comes with the app. Without one, each person makes their own. A desktop app's key is not a secret. */
-const SHARED: Key | null = null
+/** The Google key of this copy of Bahi. Everyone who uses this copy connects with it. */
+let shared: Key | null = null
 const BATCH = 40
 
-interface Key { id: string; secret: string }
+export interface Key { id: string; secret: string }
 interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
 interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number }
 interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
@@ -29,10 +29,24 @@ const live = new WeakMap<DatabaseSync, Live>()
 const saved = (db: DatabaseSync) => JSON.parse(readSetting(db, 'gmail') ?? 'null') as Saved | null
 const save = (db: DatabaseSync, value: Saved | null) => writeSetting(db, 'gmail', JSON.stringify(value))
 
+/** Sets the Google key everyone connects with from now on. A mailbox that is connected already keeps its own. */
+export function setKey(key: Key | null) { shared = key }
+
+/** Reads the key from the file that Google offers for download. */
+export function readKey(file: string): Key {
+  let all: unknown = null
+  try { all = JSON.parse(file) } catch { /* Said below. */ }
+  const { web, installed } = (all ?? {}) as { web?: unknown; installed?: { client_id?: unknown; client_secret?: unknown } }
+  if (web) throw bad('That key is for a website. Make one of the type Desktop app, and choose its file.')
+  const id = installed?.client_id, secret = installed?.client_secret
+  if (typeof id !== 'string' || !/^[\w-]{1,150}\.apps\.googleusercontent\.com$/.test(id) || typeof secret !== 'string' || !/^[\w-]{1,200}$/.test(secret)) throw bad('That is not a key file from Google. Its name starts with client_secret and ends in .json.')
+  return { id, secret }
+}
+
 /** The connected mailbox, without anything secret. */
 export function mailBox(db: DatabaseSync): MailBox {
   const s = saved(db)
-  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, auto: s?.auto === true, ownKey: SHARED === null }
+  return { email: s?.email ?? null, readAt: s?.readAt ?? null, ended: s?.ended === true, auto: s?.auto === true, hasKey: shared !== null }
 }
 
 async function ask(url: string, init: RequestInit = {}): Promise<Response> {
@@ -42,9 +56,9 @@ async function ask(url: string, init: RequestInit = {}): Promise<Response> {
 const form = (fields: Record<string, string>): RequestInit => ({ method: 'POST', body: new URLSearchParams(fields) })
 
 /** Starts a sign-in and gives the address of Google's page. `host` is this app's own address, where Google sends the person back. */
-export function startConnect(db: DatabaseSync, host: string, days: number, own: Key | null): string {
-  const key = own ?? SHARED
-  if (!key) throw bad('Enter the client ID of your Google key.')
+export function startConnect(db: DatabaseSync, host: string, days: number): string {
+  const key = shared
+  if (!key) throw bad('Choose the key file from Google first.')
   for (const [code, s] of started) if (s.until < Date.now()) started.delete(code)
   const state = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url')
   const redirect = `http://127.0.0.1${host.match(/:\d+$/)?.[0] ?? ''}/gmail`

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Hono } from 'hono'
@@ -9,7 +9,7 @@ import { HTTPException } from 'hono/http-exception'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import type { Profile } from '../shared/types.ts'
 import { buildServer } from './books.ts'
-import { disconnect } from './gmail.ts'
+import { disconnect, readKey, setKey } from './gmail.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
 import { isEmail, sendByGmail } from './post.ts'
@@ -52,6 +52,7 @@ const open = (p: Row): Profile => ({ id: p.id, name: p.name, login: p.login, own
 export class Profiles {
   private db: DatabaseSync | null = null
   private readonly folder: string | null
+  private readonly keyFile: string | null
   private readonly servers = new Map<string, { shelf: Shelf; app: Hono }>()
   private readonly tries = new Map<string, { count: number; until: number }>()
   private readonly codes = new Map<string, { id: string | null; code: string; left: number; until: number }>()
@@ -63,6 +64,10 @@ export class Profiles {
   constructor(folder: string | null, shelf: Shelf, send: Send = sendByGmail) {
     this.send = send
     this.folder = folder && join(folder, 'profiles')
+    this.keyFile = folder && join(folder, 'google.json')
+    setKey(null)
+    // Without a key that can be read, Bahi still opens and asks for it again.
+    if (this.keyFile && existsSync(this.keyFile)) { try { setKey(readKey(readFileSync(this.keyFile, 'utf8'))) } catch { console.error(`${this.keyFile} could not be read. Choose the key file again under Connect Gmail.`) } }
     this.first = { shelf, app: buildServer(shelf) }
     if (this.folder && existsSync(join(this.folder, 'login.db'))) this.openDb()
   }
@@ -130,6 +135,17 @@ export class Profiles {
   who(token: string | undefined): Profile | null {
     const p = token && this.db?.prepare('SELECT p.* FROM sessions s JOIN profiles p ON p.id = s.profile WHERE s.token = ? AND s.until > ?').get(sha(token), Date.now()) as unknown as Row | undefined
     return p ? open(p) : null
+  }
+
+  /** Keeps the Google key from a file that Google made, so that connecting Gmail is one button for everyone here. */
+  saveKey(file: string) {
+    const key = readKey(file)
+    if (this.keyFile) {
+      // Written beside it first, so that a full disk cannot leave half a key.
+      writeFileSync(`${this.keyFile}.new`, JSON.stringify({ installed: { client_id: key.id, client_secret: key.secret } }), { mode: 0o600 })
+      renameSync(`${this.keyFile}.new`, this.keyFile)
+    }
+    setKey(key)
   }
 
   private sender() { return this.db?.prepare('SELECT email, password FROM sender').get() as unknown as Sender | undefined }
@@ -312,6 +328,12 @@ export function buildHouse(profiles: Profiles, address: URL | null = null): Hono
     const p = other(c)
     if ((await readBody(c)).confirm !== p.name) throw bad('Type the name of the profile to confirm.')
     await profiles.remove(p)
+    return c.json({ ok: true })
+  })
+
+  app.put('/api/google_key', async (c) => {
+    if (profiles.on) owner(c)
+    profiles.saveKey(readText(await readBody(c), 'file', 'The key file from Google', 5000))
     return c.json({ ok: true })
   })
 

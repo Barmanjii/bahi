@@ -246,3 +246,22 @@ test('an email is handed to the mail server the way it expects', async () => {
     await assert.rejects(go(), /hung up|ECONNRESET/)
   } finally { server.close() }
 })
+
+test('the Google key is set once by the owner, kept after a restart, and never given out', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-')), browser = fresh(folder), owner = browser(), ravi = browser()
+  const file = JSON.stringify({ installed: { client_id: '1-a.apps.googleusercontent.com', client_secret: 'made-up' } })
+  assert.equal((await owner.call('PUT', 'google_key', { file: 'something else' })).status, 400)
+  assert.equal((await owner.call('PUT', 'google_key', { file })).status, 200)
+  await owner.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  await owner.call('POST', 'profiles', { name: 'Ravi', login: 'ravi', password: OTHER })
+  assert.equal((await ravi.call('PUT', 'google_key', { file })).status, 401)
+  await ravi.call('POST', 'login', { login: 'ravi', password: OTHER })
+  assert.equal((await ravi.call('PUT', 'google_key', { file })).status, 403)
+  const setup = async (who: typeof ravi) => (await who.call('GET', `book/${(await who.call('GET', 'books')).json[0].id}/setup`)).json
+  assert.equal((await setup(ravi)).mail.hasKey, true)
+  const again = fresh(folder)()
+  await again.call('POST', 'login', { login: 'asha', password: PASS })
+  const now = await setup(again)
+  assert.equal(now.mail.hasKey, true)
+  assert.doesNotMatch(JSON.stringify(now), /made-up|googleusercontent/)
+})
