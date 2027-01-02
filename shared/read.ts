@@ -17,7 +17,8 @@ export function readDate(value: string): string | null {
 /** Reads an amount into paise. Understands 1,23,456.78, (500), 500 Dr and a rupee sign. */
 export function readAmount(value: string): number | null {
   const v = value.trim()
-  if (!v || v === '-') return null
+  // No amount is this long, and checking a very long one takes seconds.
+  if (!v || v === '-' || v.length > 60) return null
   const digits = v.replace(/₹|rs\.?|inr|,|\s|\(|\)|[cd]r\.?$/gi, '')
   if (!/^[+-]?\d*\.?\d+$/.test(digits)) return null
   const n = Math.round(Number(digits) * 100)

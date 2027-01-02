@@ -87,6 +87,8 @@ function readBill(text: string, last4: string | null, on: string): Reading | nul
 
 /** A name that could be a shop or a person, rather than more of the bank's own wording. */
 function tidy(name: string): string | null {
+  // No shop has a name this long, and cleaning up a mail that is one long line would hold up everybody else.
+  if (name.length > 200) return null
   const clean = name.replace(/^vpa\s+/i, '').replace(/^\S+@\S+\s+(?=\S)/, '').replace(/^(\S+)@\S+$/, '$1').replace(/[(),;:\s]+$/, '').replace(/^["'(\s]+/, '').trim()
   if (!/[a-z]/i.test(clean) || clean.length > 80) return null
   return /^(?:your|you|the|a\/c|account|card|our|this|rs\b|inr\b|₹|any|be\b|upi transaction|transaction|\d{1,2}[:.]\d\d|\d{1,2}[-/ ](?:\d|[a-z]{3}))/i.test(clean) ? null : clean

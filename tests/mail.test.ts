@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { messagesIn, readMail, referenceIn } from '../server/mail.ts'
+import { merchantOf } from '../shared/merchant.ts'
+import { readAmount } from '../shared/read.ts'
 
 const read = (text: string, subject = 'Alert') => readMail({ subject, date: '2026-12-13', text })
 const entry = (amount: number, description: string, date = '2026-12-12', last4 = '4821') => ({ kind: 'entry', last4, date, amount, description })
@@ -62,4 +64,13 @@ test('several messages pasted together are read one by one', () => {
   assert.deepEqual(readMail({ subject: '', date: '2026-12-13', text: all[0], pasted: true }), entry(-432100, 'Corner Store', '2026-11-02', '821'))
   const one = 'Dear Customer,\n\nRs 500.00 is debited from your card ending 4821 towards DOSA CORNER.\n\nThank you.'
   assert.deepEqual(messagesIn(one, '2026-12-13'), [one])
+})
+
+test('a mail made to be slow to read does not hold up the app', () => {
+  const start = performance.now()
+  for (const piece of ['(', '@', ':', 'a@']) read(`Rs 10.00 debited from your card ending 4821 towards ${piece.repeat(20_000 / piece.length)}x`)
+  readAmount(`${'1'.repeat(20_000)}x`)
+  merchantOf(`${' '.repeat(20_000)}x`)
+  // This took over two seconds before long names were left alone, and takes a few milliseconds now.
+  assert.ok(performance.now() - start < 500, `took ${Math.round(performance.now() - start)} ms`)
 })
