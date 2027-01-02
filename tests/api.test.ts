@@ -79,7 +79,26 @@ test('digits that are not known yet can be tied to an account, now and for later
   assert.deepEqual(items.map((i: any) => i.accountId), [id, id])
   await call('POST', '/api/inbox/skip', { ids: [items[0].id] })
   assert.equal((await call('GET', '/api/inbox')).json.length, 1)
+  await call('POST', '/api/inbox/back', { ids: [items[0].id] })
+  assert.deepEqual((await call('GET', '/api/inbox')).json.map((i: any) => i.id), items.map((i: any) => i.id))
+  await call('POST', '/api/inbox/skip', { ids: [items[0].id] })
   assert.equal((await call('GET', '/api/setup')).json.accounts[0].last4, '1190')
+})
+
+test('a mail that was cleared can come back, and its entry stays in the book once', async () => {
+  const { call } = fresh(), dmy = today().split('-').reverse().join('-')
+  await call('POST', '/api/accounts', { name: 'Neem Bank', kind: 'bank', last4: '5512' })
+  await call('POST', '/api/inbox', alert('92', 'CITY METRO', dmy, '5512'))
+  const [first] = (await call('GET', '/api/inbox')).json
+  await call('POST', '/api/inbox/add', { items: [{ id: first.id }] })
+  assert.equal((await call('GET', '/api/inbox')).json.length, 0)
+  await call('POST', '/api/inbox/back', { ids: [first.id] })
+  const [again] = (await call('GET', '/api/inbox')).json
+  assert.equal(again.id, first.id)
+  assert.notEqual(again.have, null)
+  await call('POST', '/api/inbox/add', { items: [{ id: first.id }] })
+  assert.equal((await call('GET', '/api/transactions')).json.count, 1)
+  assert.equal((await call('POST', '/api/inbox/back', { ids: 'all' })).status, 400)
 })
 
 test('a bill from a mail joins the card, and the same bill is not added twice', async () => {

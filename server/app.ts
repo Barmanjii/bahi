@@ -394,6 +394,15 @@ export function buildApp(db: DatabaseSync, demo: boolean, id = 'bahi'): Hono {
     for (const id of b.ids) skip.run(read.id({ id }, 'id', 'a mail'))
     return c.json({ ok: true })
   })
+  // Puts mails back on the list. An entry that one of them matched or wrote stays in the book.
+  app.post('/api/inbox/back', async (c) => {
+    const b = await readBody(c)
+    if (!Array.isArray(b.ids) || b.ids.length > 5000) throw bad('Choose what to put back.')
+    const ids = b.ids.map((id: unknown) => read.id({ id }, 'id', 'a mail'))
+    const back = db.prepare("UPDATE inbox SET state = 'new', transaction_id = NULL WHERE id = ? AND state IN ('skipped', 'added')")
+    atomically(db, () => { for (const id of ids) back.run(id) })
+    return c.json({ ok: true })
+  })
   app.post('/api/inbox/account', async (c) => {
     const b = await readBody(c)
     const last4 = read.text(b, 'last4', 'The last four digits', 4), account = read.id(b, 'accountId', 'an account')
