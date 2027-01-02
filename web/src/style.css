@@ -727,3 +727,4 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 }
 .covers + .loans { margin-top: 22px; }
 @media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
+.own-key > p:first-child { margin-bottom: 10px; }

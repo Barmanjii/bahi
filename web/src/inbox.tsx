@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { iconFor } from '../../shared/icons.ts'
 import type { InboxItem, MailBox } from '../../shared/types.ts'
 import { EditAccount, ImportStatement, useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
-import { api, day, inside, useData } from './lib.ts'
+import { WhoContext } from './login.tsx'
+import { api, day, inside, request, useData } from './lib.ts'
 import type { Route } from './lib.ts'
-import { CategoryOptions, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, str, useLedger } from './ui.tsx'
+import { CategoryOptions, Choice, Dialog, Empty, Field, Form, Money, PageHead, Problem, str, useLedger, useSaving } from './ui.tsx'
 
 /** Puts the text of mails or SMS messages into the inbox, for people who would rather not connect their mail. */
 function PasteMail() {
@@ -21,46 +22,68 @@ function PasteMail() {
 const BACK = { 30: 'A month', 90: '3 months', 365: 'A year' }
 const link = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer">{text}</a>
 
+/** Takes the key file from Google. This is done once for each copy of Bahi. */
+function GoogleKey({ saved }: { saved: () => void }) {
+  const { changed } = useLedger()
+  const { busy, error, run } = useSaving()
+  const take = (file: File | undefined) => {
+    if (file) void run(async () => {
+      if (file.size > 5000) throw new Error('That is not a key file from Google. Its name starts with client_secret and ends in .json.')
+      await request('google_key', 'PUT', { file: await file.text() })
+      changed(); saved()
+    })
+  }
+  return (
+    <div className="own-key">
+      <p>Google asks every app for a key of its own. Make it once, and after that connecting is one button. It is free.</p>
+      <ol>
+        <li>Make a {link('https://console.cloud.google.com/projectcreate', 'project')} with any name.</li>
+        <li>Turn on the {link('https://console.cloud.google.com/apis/library/gmail.googleapis.com', 'Gmail API')}.</li>
+        <li>Set up the {link('https://console.cloud.google.com/auth/overview', 'app')} as External, then press <b>Publish app</b> under {link('https://console.cloud.google.com/auth/audience', 'Audience')}. Otherwise Google signs you out every 7 days.</li>
+        <li>Make a {link('https://console.cloud.google.com/auth/clients/create', 'client')} of the type <b>Desktop app</b>, and press <b>Download JSON</b>.</li>
+      </ol>
+      <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); take(e.dataTransfer.files[0]) }}>
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
+        <strong>Choose the downloaded file</strong>
+        <span>or drop it here. It stays in the data folder on this computer.</span>
+      </label>
+      {error && <Problem text={error} />}
+    </div>
+  )
+}
+
 /** Sends the person to Google to allow reading, and says first what is read and where it stays. */
 function ConnectGmail() {
-  const { setup } = useLedger()
-  const [days, setDays] = useState<keyof typeof BACK>(90)
-  const demo = setup.demo || inside !== null
-  const key = (
-    <>
-      <Field label="Client ID" wide><input name="clientId" required={setup.mail.ownKey} autoComplete="off" spellCheck={false} /></Field>
-      <Field label="Client secret" wide><input name="clientSecret" type="password" required={setup.mail.ownKey} autoComplete="off" /></Field>
-    </>
+  const { setup } = useLedger(), { on, me } = useContext(WhoContext)
+  const [days, setDays] = useState<keyof typeof BACK>(90), [again, setAgain] = useState(false)
+  const mayKey = !on || me?.owner === true
+  if (setup.demo || inside) return (
+    <Dialog title="Connect Gmail"><Promises /><p className="hint">This is the demo, so its inbox has made up mails. In your own copy of Bahi, this is where you sign in to Google.</p></Dialog>
+  )
+  if (again || !setup.mail.hasKey) return (
+    <Dialog title="Set up Google once">{mayKey ? <GoogleKey saved={() => setAgain(false)} /> : <p>The owner of this Bahi has to set up Google first, under Inbox. After that, you connect your own Gmail with one button.</p>}</Dialog>
   )
   return (
     <Dialog title="Connect Gmail">
-      <ul className="promises">
-        <li><Sticker icon="bank" /><p><b>Only mails from banks and card companies</b><small>Google's permission covers your whole mailbox, but Bahi asks for these alone.</small></p></li>
-        <li><Sticker icon="eye" /><p><b>Reading only</b><small>It cannot send, change or delete a mail.</small></p></li>
-        <li><Sticker icon="home" /><p><b>Everything stays on this computer</b><small>Your mails go from Google to this app and nowhere else.</small></p></li>
-      </ul>
-      {demo ? <p className="hint">This is the demo, so its inbox has made up mails. In your own copy of Bahi, this is where you sign in to Google.</p> : (
-        <Form action="Go to Google" done="Opening Google" save={async (f) => {
-          const { url } = await api<{ url: string }>('gmail/connect', 'POST', { days: String(days), clientId: str(f, 'clientId'), clientSecret: str(f, 'clientSecret') })
-          location.assign(url)
-        }}>
-          <div className="wide"><span className="legend">Read mails from the last</span><Choice label="Read mails from the last" options={BACK} value={String(days) as '30'} pick={(d) => setDays(Number(d) as 30)} /></div>
-          {setup.mail.ownKey && <details className="wide own-key">
-            <summary>How to get a Google key</summary>
-            <ol>
-              <li>Make a project in {link('https://console.cloud.google.com/projectcreate', 'Google Cloud')}. It is free.</li>
-              <li>Turn on the {link('https://console.cloud.google.com/apis/library/gmail.googleapis.com', 'Gmail API')} for it.</li>
-              <li>Under {link('https://console.cloud.google.com/auth/overview', 'Google Auth Platform')}, set up the app as External, then press <b>Publish app</b> under Audience. An app left in testing is signed out every 7 days.</li>
-              <li>Under {link('https://console.cloud.google.com/auth/clients', 'Clients')}, make a client of the type <b>Desktop app</b> and copy its ID and secret here.</li>
-            </ol>
-            <p className="hint">Google will warn that it has not checked the app. The app is your own, so choose Advanced and go on.</p>
-          </details>}
-          {key}
-        </Form>
-      )}
+      <Promises />
+      <Form action="Continue with Google" done="Opening Google" extra={mayKey && <button type="button" onClick={() => setAgain(true)}>Change the key</button>} save={async () => {
+        const { url } = await api<{ url: string }>('gmail/connect', 'POST', { days: String(days) })
+        location.assign(url)
+      }}>
+        <div className="wide"><span className="legend">Read mails from the last</span><Choice label="Read mails from the last" options={BACK} value={String(days) as '30'} pick={(d) => setDays(Number(d) as 30)} /></div>
+        <p className="hint wide">Google will warn that it has not checked this app. That is expected, because the key belongs to this copy of Bahi. Choose Advanced and go on.</p>
+      </Form>
     </Dialog>
   )
 }
+
+const Promises = () => (
+  <ul className="promises">
+    <li><Sticker icon="bank" /><p><b>Only mails from banks and card companies</b><small>Google's permission covers your whole mailbox, but Bahi asks for these alone.</small></p></li>
+    <li><Sticker icon="eye" /><p><b>Reading only</b><small>It cannot send, change or delete a mail.</small></p></li>
+    <li><Sticker icon="home" /><p><b>Everything stays on this computer</b><small>Your mails go from Google to this app and nowhere else.</small></p></li>
+  </ul>
+)
 
 /** Reads every waiting mail a few at a time, and says how far it is after each step. Gives how many payments and bills were new. */
 async function readAll(step: (s: { found: number; left: number; total: number }) => void) {
@@ -91,7 +114,7 @@ export function useMailAtStart(mail: MailBox | undefined, elsewhere: boolean, ch
 
 const CAME_BACK: Record<string, string> = {
   refused: 'Gmail was not connected, because reading mails was not allowed on Google\'s page. Tick the box for Gmail there and try again.',
-  late: 'That sign-in took too long or was already used. Try again.', failed: 'Google did not accept the sign-in. Check the client ID and secret, then try again.',
+  late: 'That sign-in took too long or was already used. Try again.', failed: 'Google did not accept the sign-in. Try again. If it fails again, the key may have been deleted at Google: press Connect Gmail, then Change the key.',
 }
 
 /** The connected mailbox, or the way to connect one. It reads new mails by itself when the last time was a while ago. */

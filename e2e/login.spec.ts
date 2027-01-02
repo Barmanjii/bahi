@@ -98,3 +98,31 @@ test('a code from an email signs in, and sets a new password', async ({ page }, 
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   } finally { server.kill() }
 })
+
+test('Google is set up once with its file, and then connecting is one button', async ({ page }, info) => {
+  const port = Number(new URL(info.project.use.baseURL!).port) + 70, url = `http://localhost:${port}`
+  const server = spawn('node', ['--disable-warning=ExperimentalWarning', 'server/index.ts'], { env: { ...process.env, PORT: String(port), BAHI_DATA: mkdtempSync(join(tmpdir(), 'bahi-')) } })
+  let asked = ''
+  // The test never reaches Google.
+  await page.route('https://accounts.google.com/**', (r) => { asked = r.request().url(); return r.fulfill({ body: 'Google', contentType: 'text/html' }) })
+  try {
+    await new Promise<void>((ready) => server.stdout.on('data', (d) => { if (String(d).includes('is open')) ready() }))
+    const dialog = page.getByRole('dialog'), file = (text: string) => dialog.locator('input[type=file]').setInputFiles({ name: 'client_secret.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+    await page.goto(`${url}/#/inbox`)
+    await page.getByRole('button', { name: 'Connect Gmail' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Set up Google once' })).toBeVisible()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: info.outputPath('key.png') })
+    await file('{"web":{}}')
+    await expect(dialog.getByRole('alert')).toContainText('Desktop app')
+    await file(JSON.stringify({ installed: { client_id: '1-a.apps.googleusercontent.com', client_secret: 'made-up' } }))
+    const go = dialog.getByRole('button', { name: 'Continue with Google' })
+    await expect(go).toBeVisible()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: info.outputPath('connect.png') })
+    await page.reload()
+    await page.getByRole('button', { name: 'Connect Gmail' }).click()
+    await go.click()
+    await expect.poll(() => asked).toContain('client_id=1-a.apps.googleusercontent.com')
+  } finally { server.kill() }
+})

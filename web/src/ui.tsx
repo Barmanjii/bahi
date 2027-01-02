@@ -72,7 +72,7 @@ const focusHere = (e: HTMLElement | null) => e?.focus({ preventScroll: true })
 const Hold = createContext<(on: boolean) => void>(() => {})
 
 /** Runs one thing at a time, and gives whether it is running and why the last one failed. */
-function useSaving() {
+export function useSaving() {
   const hold = useContext(Hold), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const run = async (work: () => Promise<void>) => {
     setBusy(true); setError(''); hold(true)

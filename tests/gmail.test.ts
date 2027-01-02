@@ -6,11 +6,12 @@ import { afterEach, beforeEach, mock, test } from 'node:test'
 import { today } from '../shared/dates.ts'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import { buildServer } from '../server/books.ts'
+import { readKey, setKey } from '../server/gmail.ts'
 import { Shelf } from '../server/shelf.ts'
 import { fromBank, textOf } from '../server/mail.ts'
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
-const KEY = { clientId: '123-abc.apps.googleusercontent.com', clientSecret: 'made-up', days: '90' }
+const KEY_FILE = JSON.stringify({ installed: { client_id: '123-abc.apps.googleusercontent.com', client_secret: 'made-up', redirect_uris: ['http://localhost'] } })
 const b64 = (text: string) => Buffer.from(text).toString('base64url')
 const dmy = today().split('-').reverse().join('-')
 const message = (id: string, from: string, html: string, more: { name: string; value: string }[] = []) => ({
@@ -22,6 +23,7 @@ const spent = (shop: string, n = 100) => `<style>p{color:red}</style><p>Dear Cus
 let google: { asked: string[]; scope: string; messages: ReturnType<typeof message>[]; refresh: () => Response; slow: number }
 /** Stands in for Google, so no test goes to the internet. */
 beforeEach(() => {
+  setKey(readKey(KEY_FILE))
   google = { asked: [], scope: SCOPE, messages: [], refresh: () => Response.json({ access_token: 'again', expires_in: 3600 }), slow: 0 }
   mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input), body = new URLSearchParams(String(init?.body ?? ''))
@@ -45,7 +47,7 @@ function server() {
   const go = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => app.request(`http://localhost:4321${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined })
   const call = async (method: string, path: string, body?: unknown) => { const r = await go(method, `/api/book/${book.id}/${path}`, body); return { status: r.status, json: await r.json() as any } }
   const connect = async () => {
-    const url = new URL((await call('POST', 'gmail/connect', KEY)).json.url), state = url.searchParams.get('state')!
+    const url = new URL((await call('POST', 'gmail/connect', { days: '90' })).json.url), state = url.searchParams.get('state')!
     return { url, state, back: await go('GET', `/gmail?state=${state}&code=abc`, undefined, { 'sec-fetch-site': 'cross-site' }) }
   }
   return { call, go, connect, db: shelf.get(book.id)!.db }
@@ -200,4 +202,14 @@ test('only real bank addresses count, and HTML becomes readable text', () => {
   for (const fake of ['a@bank.in.example', 'a@neembank.in', 'a@notsc.com', 'bank.in@example.com']) assert.ok(!fromBank(fake), fake)
   assert.equal(textOf('<table><tr><td>Amount&nbsp;</td><td>&#8377; 5</td></tr><tr><td>Tom &amp; Co</td></tr></table>', true).trim(), 'Amount ₹ 5\n\n Tom & Co'.replace('\n\n ', '\n\n'))
   assert.equal(textOf('<head><title>No</title></head>Paid<br/>Rs 5<!-- a > b <b>no</b> --> to<script>if (a<b) no()</script> <b>Tom</b><style>p>a{}</style><a href="x"', true).trim(), 'Paid\nRs 5 to Tom')
+})
+
+test('the key file from Google is read, and anything else is refused with the reason', async () => {
+  assert.deepEqual(readKey(KEY_FILE), { id: '123-abc.apps.googleusercontent.com', secret: 'made-up' })
+  assert.throws(() => readKey(KEY_FILE.replace('installed', 'web')), /Desktop app/)
+  for (const wrong of ['', 'null', '[]', '{}', 'not json', KEY_FILE.replace('googleusercontent', 'example'), KEY_FILE.replace('"made-up"', '7')]) assert.throws(() => readKey(wrong), /not a key file/)
+  const { call } = server()
+  setKey(null)
+  assert.equal((await call('GET', 'setup')).json.mail.hasKey, false)
+  assert.equal((await call('POST', 'gmail/connect', { days: '90' })).status, 400)
 })
