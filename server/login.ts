@@ -18,7 +18,8 @@ import { isEmail, sendByGmail } from './post.ts'
 import type { Send, Sender } from './post.ts'
 import { Shelf } from './shelf.ts'
 
-const DAYS = 30, COOKIE = 'bahi', HOUR = 3_600_000
+/** A login ends after 30 days, or sooner when it was not used for 7. */
+const DAYS = 30, IDLE_DAYS = 7, COOKIE = 'bahi', HOUR = 3_600_000
 /** Marks a browser that signed in before. It opens nothing by itself. */
 const KNOWN = 'bahi-known', KNOWN_DAYS = 365
 /** How many passwords from browsers nobody knows can wait to be checked. */
@@ -90,6 +91,8 @@ export class Profiles {
     this.db.exec(`PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; ${SCHEMA}`)
     // Logins made before codes could be emailed have no address.
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'email'").get()) this.db.exec('ALTER TABLE profiles ADD COLUMN email TEXT')
+    // Nor do older sessions say when they were last used. They count from when they began.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'seen'").get()) this.db.exec(`ALTER TABLE sessions ADD COLUMN seen INTEGER; UPDATE sessions SET seen = until - ${DAYS * 86_400_000}`)
     return this.db
   }
 
@@ -157,16 +160,21 @@ export class Profiles {
   /** Starts a session and gives its secret. Only a hash of it is stored. */
   signIn(id: string): string {
     const token = randomBytes(32).toString('base64url'), db = this.openDb()
-    db.prepare('DELETE FROM sessions WHERE until < ?').run(Date.now())
-    db.prepare('INSERT INTO sessions (token, profile, until) VALUES (?, ?, ?)').run(sha(token), id, Date.now() + DAYS * 86_400_000)
+    const now = Date.now()
+    db.prepare('DELETE FROM sessions WHERE until < ? OR seen < ?').run(now, now - IDLE_DAYS * 86_400_000)
+    db.prepare('INSERT INTO sessions (token, profile, until, seen) VALUES (?, ?, ?, ?)').run(sha(token), id, now + DAYS * 86_400_000, now)
     return token
   }
 
   signOut(token: string) { this.db?.prepare('DELETE FROM sessions WHERE token = ?').run(sha(token)) }
 
   who(token: string | undefined): Profile | null {
-    const p = token && this.db?.prepare('SELECT p.* FROM sessions s JOIN profiles p ON p.id = s.profile WHERE s.token = ? AND s.until > ?').get(sha(token), Date.now()) as unknown as Row | undefined
-    return p ? open(p) : null
+    const now = Date.now()
+    const p = token && this.db?.prepare('SELECT p.*, s.seen FROM sessions s JOIN profiles p ON p.id = s.profile WHERE s.token = ? AND s.until > ? AND s.seen > ?').get(sha(token), now, now - IDLE_DAYS * 86_400_000) as unknown as (Row & { seen: number }) | undefined
+    if (!p) return null
+    // Once an hour is enough, so that reading a page does not write to the disk each time.
+    if (p.seen < now - HOUR) this.db!.prepare('UPDATE sessions SET seen = ? WHERE token = ?').run(now, sha(token!))
+    return open(p)
   }
 
   /** Keeps the Google key from a file that Google made, so that connecting Gmail is one button for everyone here. */
