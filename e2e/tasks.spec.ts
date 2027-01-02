@@ -223,6 +223,18 @@ test('export, delete everything, then restore', async ({ page }) => {
   await expect(page.getByText('Money out')).toBeVisible()
 })
 
+test('the year opens on the last 12 months, and remembers another choice', async ({ page }) => {
+  await page.goto('/#/year')
+  const title = page.getByRole('heading', { level: 1 }), months = page.locator('.year-table thead th')
+  await expect(title).toHaveText('Last 12 months')
+  await expect(months).toHaveCount(14)
+  await expect(months.nth(12)).toHaveText(new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(new Date()).slice(0, 3))
+  await page.getByRole('button', { name: 'Jan to Dec' }).click()
+  await expect(title).toHaveText(/^\d{4}$/)
+  await page.reload()
+  await expect(title).toHaveText(/^\d{4}$/)
+})
+
 test('the year can run from April to March', async ({ page }) => {
   await open(page, 'year')
   await page.getByRole('button', { name: 'Apr to Mar' }).click()

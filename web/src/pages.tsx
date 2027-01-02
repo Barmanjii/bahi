@@ -258,14 +258,19 @@ export function TransactionsPage({ route }: { route: Route }) {
 export function YearPage({ route }: { route: Route }) {
   const { setup, version } = useLedger()
   const threaded = useThreadStyle()
-  const [april, setApril] = useState(() => localStorage.getItem('year') === 'april')
-  const holds = (month: string) => String(Number(month.slice(0, 4)) - (april && month.slice(5) < '04' ? 1 : 0))
+  const [kind, setKind] = useState(() => localStorage.getItem('year') ?? 'last')
+  // A year starts in January, in April, or 11 months ago so that it ends with this month.
+  const first = kind === 'april' ? '04' : kind === 'january' ? '01' : addMonths(setup.today.slice(0, 7), -11).slice(5)
+  const holds = (month: string) => String(Number(month.slice(0, 4)) - (month.slice(5) < first ? 1 : 0))
   const years = [...new Set(setup.months.map(holds))]
   const year = route.params.get('y') ?? holds(setup.today.slice(0, 7))
-  const { data, error } = useData<YearView>(`year/${year}?first=${april ? 4 : 1}`, version)
-  const start = (from: string) => { localStorage.setItem('year', from); setApril(from === 'april'); go('year') }
+  const { data, error } = useData<YearView>(`year/${year}?first=${Number(first)}`, version)
+  const start = (from: string) => { localStorage.setItem('year', from); setKind(from); go('year') }
   if (error) return <Problem text={error} />
   if (!data) return null
+  const now = year === holds(setup.today.slice(0, 7)), last = kind !== 'april' && kind !== 'january'
+  const named = (m: string) => `${monthShort(m)} ${m.slice(0, 4)}`
+  const title = !last ? data.label : now ? 'Last 12 months' : `${named(data.months[0].month)} to ${named(data.months[11].month)}`
   const step = (by: number) => { const y = String(Number(year) + by); return years.includes(y) ? () => go('year', { y }) : null }
   const sum = (k: 'in' | 'spend' | 'loan' | 'invest') => data.months.reduce((s, m) => s + m[k], 0)
   const total = { in: sum('in'), spend: sum('spend'), loan: sum('loan'), invest: sum('invest') }
@@ -274,19 +279,19 @@ export function YearPage({ route }: { route: Route }) {
   const cell = (v: number, has: boolean) => (has ? (v ? Math.round(v / 100).toLocaleString('en-IN').replace('-', '−') : '0') : '')
   return (
     <>
-      <PageHead key={`${data.label}${april}`} title={data.label} label={left < 0 ? 'Short by' : year === holds(setup.today.slice(0, 7)) ? 'Kept so far this year' : 'Kept'} figure={count ? Math.abs(left) : null}
+      <PageHead key={`${title}${kind}`} title={title} label={left < 0 ? 'Short by' : now && !last ? 'Kept so far this year' : 'Kept'} figure={count ? Math.abs(left) : null}
         facts={count ? [['Came in', rupees(total.in)], ['Spent', rupees(total.spend)], ['To loans', rupees(total.loan)], ['Invested', rupees(total.invest)]] : []}
         tools={<div className="head-tools">
-          <div className="switch" role="group" aria-label="Year starts in"><button aria-pressed={!april} onClick={() => start('january')}>Jan to Dec</button><button aria-pressed={april} onClick={() => start('april')}>Apr to Mar</button></div>
+          <div className="switch" role="group" aria-label="Which months"><button aria-pressed={last} onClick={() => start('last')}>12 months</button><button aria-pressed={kind === 'january'} onClick={() => start('january')}>Jan to Dec</button><button aria-pressed={kind === 'april'} onClick={() => start('april')}>Apr to Mar</button></div>
           <button className="on-phone" onClick={() => go('patterns')}>Spend less</button>
           <Stepper label="year" back={step(-1)} next={step(1)} />
         </div>} />
-      {count === 0 ? <Empty title={`Nothing recorded in ${data.label}`} /> : <>
+      {count === 0 ? <Empty title={`Nothing recorded in ${last && now ? 'the last 12 months' : title}`} /> : <>
         {!threaded && <p className="year-line">{rupees(total.in)} came in. {rupees(total.spend)} was spent, {rupees(total.loan)} went to loans and {rupees(total.invest)} was invested, {left < 0 ? <b>{rupees(-left)} more than came in</b> : <>leaving <b>{rupees(left)}</b></>}.</p>}
-        <YearChart view={data} />
+        <YearChart view={{ ...data, label: last && now ? 'the last 12 months' : title }} />
         <section className="block"><h2>Month by month, in rupees</h2>
           <div className="scroll"><table className="sheet year-table">
-            <thead><tr><th>Item</th>{data.months.map((m) => <th key={m.month} className="right">{m.hasData ? <button className="link" onClick={() => go('month', { m: m.month })}>{monthShort(m.month)}</button> : monthShort(m.month)}</th>)}<th className="right">Year</th></tr></thead>
+            <thead><tr><th>Item</th>{data.months.map((m) => <th key={m.month} className="right">{m.hasData ? <button className="link" onClick={() => go('month', { m: m.month })}>{monthShort(m.month)}</button> : monthShort(m.month)}</th>)}<th className="right">Total</th></tr></thead>
             <tbody>
               <tr className="strong"><th>Money in</th>{data.months.map((m) => <td key={m.month} className="right">{cell(m.in, m.hasData)}</td>)}<td className="right">{cell(total.in, true)}</td></tr>
               {data.categories.map((c) => {
