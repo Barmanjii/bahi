@@ -26,6 +26,6 @@ export function merchantOf(description: string): string {
     .split(/[/|:]|\s-\s|-(?=[A-Z])/)
     .map((p) => p.replace(/[_*]+/g, ' ').replace(/\s+/g, ' ').trim())
   const name = parts.find((p) => /[a-z]{3}/i.test(p) && !PLUMBING.test(p) && !/\d{5}/.test(p) && !/@/.test(p))
-  const text = (name ?? description).replace(/\s+\d+$/, '').slice(0, 40).trim()
+  const text = (name ?? description).slice(0, 300).replace(/\s+\d+$/, '').slice(0, 40).trim()
   return /[a-z]/.test(text) ? text : text.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
