@@ -3,14 +3,13 @@ import { iconFor } from '../../shared/icons.ts'
 import { aMonth, notPlanned } from '../../shared/repeating.ts'
 import { MONTHS } from '../../shared/policies.ts'
 import type { AppRow, DueGroup, Planned } from '../../shared/types.ts'
-import { useAct } from './dialogs.tsx'
 import { Sticker } from './feed.tsx'
 import { builtIn, groupIcon, GroupPicker, RenameGroup } from './groups.tsx'
 import { Icon } from './icons.tsx'
 import { api, day, go, rupees, useData } from './lib.ts'
 import { EditPlanned } from './planned.tsx'
 import { EVERY } from './policies.tsx'
-import { Dialog, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
+import { ActButton, Dialog, Empty, Money, PageHead, Problem, useLedger, useThreadStyle } from './ui.tsx'
 
 const ABOUT: Partial<Record<DueGroup, string>> = {
   subscription: 'Apps and memberships. The first place to look when you want to spend less.',
@@ -33,7 +32,7 @@ function useSticker() {
 /** What one repeating charge costs, and which group it belongs to. */
 function OneCharge({ row: r }: { row: AppRow }) {
   const { setup, close } = useLedger()
-  const act = useAct(), sticker = useSticker()
+  const sticker = useSticker()
   const [group, setGroup] = useState(r.label)
   const facts: [string, string][] = [
     ['Charged to', setup.accounts.find((a) => a.id === r.accountId)?.name ?? ''], ['Last charged', day(r.last, setup.today)],
@@ -47,7 +46,7 @@ function OneCharge({ row: r }: { row: AppRow }) {
       <div className="merge">
         <label htmlFor="group">Group</label>
         <GroupPicker id="group" value={group} pick={setGroup} />
-        <button disabled={!group.trim() || group === r.label} onClick={async () => { if (await act(() => api('repeating', 'PUT', { merchant: r.merchant, group }), `Moved to ${group}`)) close() }}>Move</button>
+        <ActButton disabled={!group.trim() || group === r.label} done={`Moved to ${group}`} work={() => api('repeating', 'PUT', { merchant: r.merchant, group })}>Move</ActButton>
       </div>
       <footer><button type="button" onClick={() => { close(); go('transactions', { account: r.accountId, q: r.merchant }) }}>See its entries</button></footer>
     </Dialog>

@@ -73,7 +73,7 @@ function AddPoint({ accountId }: { accountId: number }) {
     <Dialog title="Add a good or bad point">
       <Form action="Add point" done="Point added" writes={(f) => ({ name: str(f, 'text') ?? '' })} save={(f) => api(`accounts/${accountId}/points`, 'POST', { side, text: str(f, 'text'), perYear: side === 'good' && f.get('times') ? Number(f.get('times')) : null })}>
         <Choice label="Kind" options={{ good: 'Good', bad: 'Bad' }} value={side} pick={setSide} />
-        <Field label="What it is" wide><input name="text" required maxLength={120} autoComplete="off" autoFocus /></Field>
+        <Field label="What it is" wide><input name="text" required maxLength={120} autoComplete="off" data-first /></Field>
         {side === 'good' && <Field label="Times a year" hint="Only if it runs out, such as lounge visits"><input name="times" type="number" min="1" max="999" /></Field>}
       </Form>
     </Dialog>

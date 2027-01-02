@@ -6,7 +6,7 @@ import type { Account, Category, ImportPreview, InboxItem, Loan, LoanLine, Mappi
 import { Icon } from './icons.tsx'
 import { api, day, go, rupees, toPaise } from './lib.ts'
 import { Locked, piecesOf } from './pdf.ts'
-import { AccountSelect, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
+import { AccountSelect, ActButton, AmountInput, CategoryOptions, Choice, Dialog, Field, Form, KINDS, Money, Problem, idIn, money, str, useLedger } from './ui.tsx'
 
 const SIDES = { out: 'Money out', in: 'Money in' }
 
@@ -24,7 +24,7 @@ export function AddEntry() {
         await api('transactions', 'POST', { amount: side === 'out' ? -amount : amount, description: str(f, 'description'), date: str(f, 'date'), accountId: idIn(f, 'account'), categoryId: idIn(f, 'category'), note: str(f, 'note') })
       }}>
         <Choice label="Direction" options={SIDES} value={side} pick={setSide} />
-        <Field label="Amount" big><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="Amount" big><AmountInput name="amount" required first /></Field>
         <Field label="What it was for"><input name="description" required maxLength={200} autoComplete="off" /></Field>
         <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
         <Field label="Account or card"><AccountSelect name="account" /></Field>
@@ -36,8 +36,7 @@ export function AddEntry() {
 }
 
 export function EditEntry({ entry }: { entry: Transaction }) {
-  const { setup, close } = useLedger()
-  const act = useAct()
+  const { setup } = useLedger()
   const [everywhere, setEverywhere] = useState(false)
   const [side, setSide] = useState<'out' | 'in'>(entry.amount < 0 ? 'out' : 'in')
   const account = setup.accounts.find((a) => a.id === entry.accountId)
@@ -51,7 +50,7 @@ export function EditEntry({ entry }: { entry: Transaction }) {
         const fixed = amount === null ? {} : { amount: side === 'out' ? -amount : amount, date: str(f, 'date'), description: str(f, 'description'), accountId: idIn(f, 'account') }
         return api(`transactions/${entry.id}`, 'PATCH', { ...fixed, categoryId: idIn(f, 'category'), note: str(f, 'note'), everywhere })
       }}
-        extra={<button type="button" className="danger" onClick={async () => { if (await act(() => api(`transactions/${entry.id}`, 'DELETE'), 'Entry deleted')) close() }}>Delete entry</button>}>
+        extra={<ActButton className="danger" sure="Yes, delete it" done="Entry deleted" work={() => api(`transactions/${entry.id}`, 'DELETE')}>Delete entry</ActButton>}>
         {entry.manual && <>
           <Choice label="Direction" options={SIDES} value={side} pick={setSide} />
           <Field label="Amount" big><AmountInput name="amount" value={Math.abs(entry.amount)} required /></Field>
@@ -103,10 +102,7 @@ export function Drawn({ kind, name, last4, foot }: { kind: Account['kind']; name
 
 /** Adds or changes a card, a bank account or cash, drawn above the form as it is typed. */
 export function EditAccount({ account, start = 'bank', last4 = '' }: { account?: Account; start?: Account['kind']; last4?: string }) {
-  const { close } = useLedger()
-  const act = useAct()
   const [kind, setKind] = useState(account?.kind ?? start)
-  const [sure, setSure] = useState(false)
   const [typed, setTyped] = useState({ name: account?.name ?? '', last4: account?.last4 ?? last4, amount: (account?.kind === 'card' ? account.creditLimit : account?.openingBalance) ?? null })
   const { type, add } = ACCOUNTS[kind]
   return (
@@ -116,11 +112,9 @@ export function EditAccount({ account, start = 'bank', last4 = '' }: { account?:
         watch={(f) => setTyped({ name: str(f, 'name') ?? '', last4: str(f, 'last4') ?? '', amount: toPaise(str(f, kind === 'card' ? 'limit' : 'opening') ?? '') })}
         save={(f) => api(account ? `accounts/${account.id}` : 'accounts', account ? 'PUT' : 'POST', {
           name: str(f, 'name'), kind, last4: str(f, 'last4'), creditLimit: money(f, 'limit', 'The credit limit'), openingBalance: kind === 'card' ? null : money(f, 'opening', 'The opening balance'), closed: f.get('closed') === 'on',
-        })} extra={account && (sure
-          ? <button type="button" className="danger" onClick={async () => { if (await act(() => api(`accounts/${account.id}`, 'DELETE'), 'Account deleted')) close() }}>Yes, delete it and {account.count.toLocaleString('en-IN')} entries</button>
-          : <button type="button" className="danger" onClick={() => setSure(true)}>Delete account</button>)}>
+        })} extra={account && <ActButton className="danger" sure={`Yes, delete it and ${account.count.toLocaleString('en-IN')} entries`} done="Account deleted" work={() => api(`accounts/${account.id}`, 'DELETE')}>Delete account</ActButton>}>
         <Choice label="Type" options={{ card: ACCOUNTS.card.type, bank: ACCOUNTS.bank.type, cash: ACCOUNTS.cash.type }} value={kind} pick={(k) => { setKind(k); setTyped({ ...typed, amount: null }) }} />
-        <Field label="Name" wide><input name="name" defaultValue={account?.name} required maxLength={60} autoFocus={!account} autoComplete="off" /></Field>
+        <Field label="Name" wide><input name="name" defaultValue={account?.name} required maxLength={60} data-first={!account} autoComplete="off" /></Field>
         {kind !== 'cash' && <Field label="Last four digits" hint="Never the full number"><input name="last4" defaultValue={account?.last4 ?? ''} inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="off" /></Field>}
         {kind === 'card'
           ? <Field key="limit" label="Credit limit"><AmountInput name="limit" value={account?.creditLimit} /></Field>
@@ -136,7 +130,7 @@ export function AddBill({ accountId }: { accountId?: number }) {
     <Dialog title="Add a card bill">
       <Form action="Add bill" done="Bill added" save={(f) => api('bills', 'POST', { accountId: idIn(f, 'account'), statementDate: str(f, 'statement'), dueDate: str(f, 'due'), total: money(f, 'total', 'The total'), minimum: money(f, 'minimum', 'The minimum due') })}>
         <Field label="Card" wide><AccountSelect name="account" only="card" value={accountId} /></Field>
-        <Field label="Total due"><AmountInput name="total" required /></Field>
+        <Field label="Total due"><AmountInput name="total" required first /></Field>
         <Field label="Minimum due"><AmountInput name="minimum" /></Field>
         <Field label="Statement date"><input type="date" name="statement" /></Field>
         <Field label="Pay by"><input type="date" name="due" required /></Field>
@@ -154,7 +148,7 @@ export function EditLoan({ loan }: { loan?: Loan }) {
         why: str(f, 'why'), rateType: str(f, 'rateType'), closeFee: str(f, 'closeFee'), closeAfter: idIn(f, 'closeAfter'), terms: str(f, 'terms'),
       })}>
         <Choice label="Direction" options={{ borrowed: 'I borrowed', lent: 'I lent' }} value={direction} pick={setDirection} />
-        <Field label={direction === 'borrowed' ? 'Loan name or who from' : 'Who to'} wide><input name="name" defaultValue={loan?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label={direction === 'borrowed' ? 'Loan name or who from' : 'Who to'} wide><input name="name" defaultValue={loan?.name} data-first={!loan} required maxLength={60} autoComplete="off" /></Field>
         <Field label="Why" hint="What the money was for" wide><input name="why" defaultValue={loan?.why ?? ''} maxLength={200} autoComplete="off" /></Field>
         <Field label="Amount"><AmountInput name="principal" value={loan?.principal} required /></Field>
         <Field label={direction === 'borrowed' ? 'First EMI date' : 'Date given'} hint={direction === 'borrowed' ? 'Or the date you got the money' : undefined}><input type="date" name="first" defaultValue={loan?.firstDue} required /></Field>
@@ -179,7 +173,7 @@ export function AddPayment({ loanId, title }: { loanId: number; title: string })
   return (
     <Dialog title={title}>
       <Form action="Save payment" done="Payment saved" writes={(f) => ({ name: title, amount: money(f, 'amount', 'The amount') ?? 0 })} save={(f) => api(`loans/${loanId}/payments`, 'POST', { date: str(f, 'date'), amount: money(f, 'amount', 'The amount') })}>
-        <Field label="Amount" big><AmountInput name="amount" required autoFocus /></Field>
+        <Field label="Amount" big><AmountInput name="amount" required first /></Field>
         <Field label="Date"><input type="date" name="date" defaultValue={setup.today} required /></Field>
       </Form>
     </Dialog>
@@ -187,14 +181,13 @@ export function AddPayment({ loanId, title }: { loanId: number; title: string })
 }
 
 export function EditCategory({ category }: { category?: Category }) {
-  const { setup, close } = useLedger()
-  const act = useAct()
+  const { setup } = useLedger()
   const [into, setInto] = useState('')
   const [kind, setKind] = useState(category?.kind ?? 'spend')
   return (
     <Dialog title={category?.name ?? 'Add a category'}>
       <Form action={category ? 'Save category' : 'Add category'} done={category ? 'Category saved' : 'Category added'} save={(f) => api(category ? `categories/${category.id}` : 'categories', category ? 'PUT' : 'POST', { name: str(f, 'name'), kind, monthlyLimit: money(f, 'limit', 'The limit'), early: f.get('early') === 'on', icon: str(f, 'icon') })}>
-        <Field label="Name" wide><input name="name" defaultValue={category?.name} required maxLength={60} autoComplete="off" /></Field>
+        <Field label="Name" wide><input name="name" defaultValue={category?.name} data-first={!category} required maxLength={60} autoComplete="off" /></Field>
         <Field label="Counts as"><select value={kind} onChange={(e) => setKind(e.target.value as Category['kind'])}>{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="Monthly limit" hint="Blank for none"><AmountInput name="limit" value={category?.monthlyLimit} /></Field>
         {kind === 'income' && <label className="check wide"><input type="checkbox" name="early" defaultChecked={category?.early} /> If it comes in the last 7 days of a month, count it in the next month</label>}
@@ -210,7 +203,7 @@ export function EditCategory({ category }: { category?: Category }) {
             <option value="">Choose a category</option>
             {setup.categories.filter((c) => c.id !== category.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button type="button" disabled={!into} onClick={async () => { if (await act(() => api(`categories/${category.id}/merge`, 'POST', { into: Number(into) }), 'Categories merged')) close() }}>Merge</button>
+          <ActButton disabled={!into} done="Categories merged" work={() => api(`categories/${category.id}/merge`, 'POST', { into: Number(into) })}>Merge</ActButton>
         </div>
       )}
     </Dialog>
@@ -236,8 +229,7 @@ function DropFile({ again, what, read, fail, pdf }: { again: boolean; what: stri
 
 /** Adds many loans at once from a file, after showing what was read on each line. */
 export function ImportLoans() {
-  const { setup, close } = useLedger()
-  const act = useAct()
+  const { setup } = useLedger()
   const [text, setText] = useState('')
   const [lines, setLines] = useState<LoanLine[]>([])
   const [error, setError] = useState('')
@@ -257,7 +249,7 @@ export function ImportLoans() {
             {!l.problem && !l.have && l.account && !l.paidFrom && <small>{l.account} is not in your book, so no account is set. Load your statements first, or choose it later.</small>}
           </li>
         ))}</ul>
-        <footer><button className="primary" disabled={!fresh.length} onClick={async () => { if (await act(() => api('import/loans', 'POST', { text, save: true }), `${count} added`)) close() }}>{fresh.length ? `Add ${count}` : 'Nothing new to add'}</button></footer>
+        <footer><ActButton className="primary" disabled={!fresh.length} done={`${count} added`} work={() => api('import/loans', 'POST', { text, save: true })}>{fresh.length ? `Add ${count}` : 'Nothing new to add'}</ActButton></footer>
       </>}
     </Dialog>
   )
@@ -376,8 +368,8 @@ export function DeleteEverything() {
   return (
     <Dialog title="Delete everything">
       <p>Every account, entry, bill and loan in {book.name} is removed from this computer. The empty book stays. Export a copy first if you may want it back.</p>
-      <Form action="Delete everything" done="Everything was deleted" save={(f) => api('delete_everything', 'POST', { confirm: str(f, 'confirm') })}>
-        <Field label="Type delete to confirm" wide><input name="confirm" autoComplete="off" autoFocus /></Field>
+      <Form danger action="Delete everything" done="Everything was deleted" save={(f) => api('delete_everything', 'POST', { confirm: str(f, 'confirm') })}>
+        <Field label="Type delete to confirm" wide><input name="confirm" autoComplete="off" data-first /></Field>
       </Form>
     </Dialog>
   )

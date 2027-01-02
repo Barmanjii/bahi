@@ -26,6 +26,7 @@ test('add an entry, correct it, then delete it', async ({ page }) => {
   await expect(page.locator('.entries')).toContainText('−₹900')
   await page.getByRole('button', { name }).click()
   await dialog(page).getByRole('button', { name: 'Delete entry' }).click()
+  await dialog(page).getByRole('button', { name: 'Yes, delete it' }).click()
   await expect(page.getByText('Nothing matches')).toBeVisible()
 })
 
@@ -172,6 +173,7 @@ test('a bad form says what is wrong and keeps what was typed', async ({ page }) 
   await expect(dialog(page).getByRole('alert')).toHaveText('Enter the EMI or the number of months.')
   await expect(dialog(page).getByLabel('Loan name or who from')).toHaveValue('Half filled')
   await page.keyboard.press('Escape')
+  await dialog(page).getByRole('button', { name: 'Discard' }).click()
   await expect(dialog(page)).toHaveCount(0)
 })
 
@@ -325,6 +327,7 @@ test('mails can be pasted, and what they say sorted, added and skipped', async (
   await paste('Hello there.')
   await expect(dialog(page)).toContainText('No new payment or bill was found')
   await page.keyboard.press('Escape')
+  await dialog(page).getByRole('button', { name: 'Discard' }).click()
   for (const [shop, amount, card] of [[`Bakery ${'xyz'[n - 1]}`, 70 + n, '7702'], [`Florist ${'xyz'[n - 1]}`, 80 + n, '7702'], [`Tailor ${'xyz'[n - 1]}`, 90 + n, digits]]) {
     await paste(`Rs ${amount}.00 spent on your card ending ${card} at ${shop}. Thank you.`)
     await expect(dialog(page)).toHaveCount(0)
