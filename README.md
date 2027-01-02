@@ -141,7 +141,7 @@ Phone,30000,0,5000,6,2026-10-12,Gold card,New phone
 ## Security
 
 - The server listens on `127.0.0.1` only. `BAHI_URL` allows one more address, over HTTPS and only with the login on. Keep that address on a private network, not on the open internet.
-- There is no login until you turn it on under **Settings > Profiles and login**. Passwords are stored as scrypt hashes, and repeated wrong tries have to wait.
+- There is no login until you turn it on under **Settings > Profiles and login**. Passwords are stored as scrypt hashes, and repeated wrong tries have to wait. A login ends after 30 days, or after 7 days without use.
 - Codes by email are off until the owner sets them up. They go out through the owner's own Gmail with a Google app password, which is free. The app password is kept unencrypted in `profiles/login.db` in the data folder, and gives access to that mailbox, so a separate Gmail account for it is safer.
 - A login keeps people apart in the app. Whoever can open the data folder can read every book in it.
 - Requests from other origins are rejected. The app contacts nobody, except Google after you connect Gmail.

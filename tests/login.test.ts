@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
@@ -305,4 +306,32 @@ test('many made up logins at once do not hold up the sign in', async () => {
   assert.equal((await me.call('POST', 'login', { login: 'asha', password: PASS })).status, 200)
   assert.equal((await all).filter((r) => r.status === 429).length, 20)
   assert.equal((await thief.call('POST', 'login', { login: 'asha', password: 'x'.repeat(30_000) })).status, 413)
+})
+
+test('a login ends after a week without use, and after 30 days at most', async (t) => {
+  const day = 86_400_000
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 2) })
+  const me = fresh()()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  const books = async () => (await me.call('GET', 'books')).status
+  // Used every six days, it goes on until day 30.
+  for (let n = 0; n < 4; n++) { t.mock.timers.tick(6 * day); assert.equal(await books(), 200) }
+  t.mock.timers.tick(6 * day)
+  assert.equal(await books(), 401)
+  await me.call('POST', 'login', { login: 'asha', password: PASS })
+  t.mock.timers.tick(6 * day)
+  assert.equal(await books(), 200)
+  t.mock.timers.tick(7 * day)
+  assert.equal(await books(), 401)
+})
+
+test('a login from before unused ones ended keeps working', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-'))
+  mkdirSync(join(folder, 'profiles'))
+  const old = new DatabaseSync(join(folder, 'profiles', 'login.db')), token = createHash('sha256').update('made up').digest('hex')
+  old.exec(`CREATE TABLE profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, owner INTEGER NOT NULL) STRICT;
+    CREATE TABLE sessions (token TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE, until INTEGER NOT NULL) STRICT;
+    INSERT INTO profiles VALUES ('owner', 'Asha', 'asha', 'x:x', 1); INSERT INTO sessions VALUES ('${token}', 'owner', ${Date.now() + 29 * 86_400_000})`)
+  old.close()
+  assert.equal(new Profiles(folder, new Shelf(null)).who('made up')?.name, 'Asha')
 })
