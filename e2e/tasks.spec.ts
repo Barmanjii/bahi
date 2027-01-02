@@ -235,6 +235,19 @@ test('the year opens on the last 12 months, and remembers another choice', async
   await expect(title).toHaveText(/^\d{4}$/)
 })
 
+test('the month shows where the money went, as bars or a ring', async ({ page }) => {
+  await page.goto('/#/month')
+  await expect(page.locator('.went, .ledger').first()).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL(/m=/)
+  const went = page.locator('.went')
+  await expect(went.locator('li .bar').first()).toBeVisible()
+  await went.getByRole('button', { name: 'Ring' }).click()
+  await expect(went.locator('circle')).toHaveCount(await went.locator('li').count())
+  await went.getByRole('button', { name: 'Rent' }).click()
+  await expect(page).toHaveURL(/transactions\?.*category=/)
+})
+
 test('the year graph can be bars, lines or what was left, and stays that way', async ({ page }) => {
   await page.goto('/#/year')
   const graph = page.getByRole('group', { name: 'Kind of graph' })

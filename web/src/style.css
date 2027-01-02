@@ -337,6 +337,13 @@ dt { color: var(--ink-2); }
 .chart text { fill: var(--ink-2); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .grid { stroke: var(--crease); }
 path.in { fill: var(--in); } path.out { fill: var(--out); }
+.month-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.went { padding: 20px 28px; } .went header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; } .went h2 { font-size: var(--lead); margin: 0; }
+.went li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px; margin-inline: -8px; padding: 7px 8px; border-radius: 6px; } .went li.on { background: var(--press); } .went li small { color: var(--ink-2); } .went li b { min-width: 88px; text-align: right; font-variant-numeric: tabular-nums; }
+.went li .link { justify-self: start; text-align: left; } .went li .bar { grid-column: 1 / -1; } .went .bar i { background: var(--action); }
+.went .ring { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 36px; } .went .ring svg { flex: 0 1 220px; margin: auto; } .went .ring ul { flex: 1 1 300px; } .went .ring li { grid-template-columns: 14px minmax(0, 1fr) auto auto; }
+.went circle { fill: none; stroke: var(--shade); stroke-width: 24; } .went circle.on { stroke-width: 30; } .went .big { fill: var(--ink); font-size: var(--lead); font-weight: 700; } .went .dot { width: 14px; height: 14px; border-radius: 4px; background: var(--shade); }
+.went [data-shade] { --shade: var(--action); } .went [data-shade="1"] { --shade: color-mix(in oklab, var(--action) 80%, var(--page)); } .went [data-shade="2"] { --shade: color-mix(in oklab, var(--action) 64%, var(--page)); } .went [data-shade="3"] { --shade: color-mix(in oklab, var(--action) 50%, var(--page)); } .went [data-shade="4"] { --shade: color-mix(in oklab, var(--action) 38%, var(--page)); } .went [data-shade="5"] { --shade: color-mix(in oklab, var(--action) 28%, var(--page)); } .went [data-shade="6"] { --shade: color-mix(in oklab, var(--ink-2) 45%, var(--page)); }
 .band { fill: transparent; } .band.on { fill: var(--press); }
 .slot { cursor: pointer; }
 .chart figcaption { align-items: center; } .chart .switch { margin-left: auto; } .chart .switch button { min-height: 34px; padding: 2px 12px; }
