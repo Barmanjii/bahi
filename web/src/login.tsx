@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Profile, SignedIn } from '../../shared/types.ts'
 import { request } from './lib.ts'
@@ -18,25 +18,44 @@ function twice(f: FormData) {
 }
 
 /** What someone sees before they sign in. */
-export function SignIn({ again }: { again: () => Promise<void> }) {
+export function SignIn({ codes, again }: { codes: boolean; again: () => Promise<void> }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  // Goes with the code that was emailed. While it is there, the code is asked for instead of the password.
+  const [ticket, setTicket] = useState<string | null>(null)
+  const login = useRef<HTMLInputElement>(null)
   useEffect(() => { document.title = 'Sign in | Bahi' }, [])
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+  const attempt = async (work: () => Promise<unknown>) => {
+    setBusy(true); setError('')
+    try { await work() } catch (reason) { setError((reason as Error).message) }
+    setBusy(false)
+  }
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    setBusy(true); setError('')
-    try { await request('login', 'POST', { login: str(f, 'login'), password: f.get('password') }); await again() }
-    catch (reason) { setError((reason as Error).message); setBusy(false) }
+    void attempt(async () => {
+      if (ticket) await request('login/code/check', 'POST', { ticket, code: str(f, 'code'), password: f.get('password') })
+      else await request('login', 'POST', { login: str(f, 'login'), password: f.get('password') })
+      await again()
+    })
+  }
+  const email = () => {
+    if (login.current!.reportValidity()) void attempt(async () => setTicket((await request<{ ticket: string }>('login/code', 'POST', { login: login.current!.value })).ticket))
   }
   return (
     <main className="sign-in">
       <form className="paper" onSubmit={submit}>
         <h1><img src="/icon.svg" alt="" />Sign in to Bahi</h1>
-        <Field label="Phone number or name"><input name="login" required maxLength={40} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></Field>
-        <Field label="Password"><input name="password" type="password" required maxLength={200} autoComplete="current-password" /></Field>
+        <Field label="Phone number or name"><input ref={login} name="login" required readOnly={ticket !== null} maxLength={40} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus /></Field>
+        {ticket ? <>
+          <p role="status">If this login has an email address, a code is on its way to it. It works for 10 minutes.</p>
+          <Field label="Code from the email"><input name="code" required autoFocus inputMode="numeric" pattern="\s*(\d\s*){6}" title="Six digits" maxLength={12} autoComplete="one-time-code" /></Field>
+          <Field key="fresh" label="New password (optional)" hint="Only if you forgot yours. At least 10 characters"><input name="password" type="password" minLength={10} maxLength={200} autoComplete="new-password" /></Field>
+        </> : <Field key="known" label="Password"><input name="password" type="password" required maxLength={200} autoComplete="current-password" /></Field>}
         {error && <Problem text={error} />}
         <button className="primary" disabled={busy} aria-busy={busy}>Sign in</button>
-        <details><summary>Forgot your password?</summary><p>Ask the owner of this Bahi for a new one. If you are the owner, run <code>npm run password</code> on the computer that holds the books.</p></details>
+        {ticket ? <button type="button" disabled={busy} onClick={() => { setTicket(null); setError('') }}>Back</button>
+          : codes && <button type="button" disabled={busy} onClick={email}>Email me a code instead</button>}
+        <details><summary>Forgot your password?</summary><p>{codes && 'Ask for a code by email, if you added your address under Settings. '}Otherwise ask the owner of this Bahi for a new one. If you are the owner, run <code>npm run password</code> on the computer that holds the books.</p></details>
       </form>
     </main>
   )
@@ -93,6 +112,40 @@ function TurnOff() {
   )
 }
 
+/** Sets the Gmail account that codes are sent from. */
+function Sender() {
+  const { me, again } = useContext(WhoContext)
+  return (
+    <Dialog title="Email codes">
+      <p>Bahi sends the codes from your own Gmail, which is free. Google gives you a separate password for this, called an app password:</p>
+      <ol className="steps">
+        <li>Turn on <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">2-Step Verification</a> for your Google account.</li>
+        <li>Make one on the page <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">App passwords</a>, with any name, and copy its 16 letters here.</li>
+      </ol>
+      <p className="hint">It is kept in the data folder on this computer, and gives access to mail on that account. You can delete it at Google at any time.</p>
+      <Form action="Send a test and save" done="Codes can be emailed now" save={async (f) => { await request('login/sender', 'PUT', { email: str(f, 'email'), app_password: str(f, 'app_password'), old: f.get('old') }); await again() }}>
+        <Field label="Gmail address" wide><input name="email" type="email" required maxLength={100} defaultValue={me?.email ?? ''} autoComplete="email" data-first /></Field>
+        <Field label="App password from Google" wide><input name="app_password" type="password" required maxLength={40} autoComplete="off" /></Field>
+        <Password name="old" label="Your Bahi password" />
+      </Form>
+    </Dialog>
+  )
+}
+
+/** Sets where your own codes go. */
+function YourEmail() {
+  const { me, again } = useContext(WhoContext)
+  return (
+    <Dialog title="Your email address">
+      <p className="hint">Codes to sign in go here. Whoever can read this mailbox can open your books. Leave it empty to get no codes.</p>
+      <Form action="Save address" done="Address saved" save={async (f) => { await request('login/email', 'PUT', { email: str(f, 'email'), old: f.get('old') }); await again() }}>
+        <Field label="Email address" wide><input name="email" type="email" maxLength={100} defaultValue={me?.email ?? ''} autoComplete="email" data-first /></Field>
+        <Password name="old" label="Your password" />
+      </Form>
+    </Dialog>
+  )
+}
+
 /** Signs out on this device. */
 export function SignOut() {
   const { on, again } = useContext(WhoContext)
@@ -101,7 +154,7 @@ export function SignOut() {
 
 /** The profiles of this Bahi, in the settings. */
 export function Profiles() {
-  const { on, me } = useContext(WhoContext), { open, version } = useLedger()
+  const { on, codes, me, again } = useContext(WhoContext), { open, version } = useLedger()
   const [all, setAll] = useState<Profile[]>([]), [error, setError] = useState('')
   useEffect(() => { if (me?.owner) request<Profile[]>('profiles').then(setAll, (e: Error) => setError(e.message)) }, [me, version])
   if (!on || !me) return (
@@ -115,6 +168,9 @@ export function Profiles() {
       {error && <Problem text={error} />}
       <ul className="tasks">
         <li><p><b>{me.name}</b><small>{me.login}, signed in now</small></p><span className="task-buttons"><button onClick={() => open(<NewPassword />)}>Change password</button><SignOut /></span></li>
+        {codes && <li><p><b>Your codes</b><small>{me.email ? `Go to ${me.email}` : 'Add an email address to sign in with a code'}</small></p><button onClick={() => open(<YourEmail />)}>{me.email ? 'Change address' : 'Add address'}</button></li>}
+        {me.owner && <li><p><b>Sign in with an email code</b><small>{codes ? 'On. Anyone who added an address can use it.' : 'Free, through your own Gmail. Also helps with a forgotten password.'}</small></p>
+          {codes ? <ActButton done="No more codes are sent" work={async () => { await request('login/sender', 'DELETE'); await again() }}>Turn off codes</ActButton> : <button onClick={() => open(<Sender />)}>Set up</button>}</li>}
         {others.map((p) => <li key={p.id}><p><b>{p.name}</b><small>{p.login}</small></p><span className="task-buttons"><button onClick={() => open(<NewPassword of={p} />)}>New password</button><button className="danger" onClick={() => open(<DeleteProfile of={p} />)}>Delete</button></span></li>)}
         {me.owner && others.length === 0 && <li><p><b>Turn off the login</b><small>Opens Bahi without a password again.</small></p><button className="danger" onClick={() => open(<TurnOff />)}>Turn off</button></li>}
       </ul>

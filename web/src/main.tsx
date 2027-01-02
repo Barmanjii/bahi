@@ -102,7 +102,7 @@ dress(JSON.parse(localStorage.getItem('look') ?? 'null') ?? lookData(PLAIN_LOOK)
 function Library() {
   const [books, setBooks] = useState<Book[] | null>(null)
   const [error, setError] = useState('')
-  const [who, setWho] = useState<SignedIn | null>(inside ? { on: false, me: null } : null)
+  const [who, setWho] = useState<SignedIn | null>(inside ? { on: false, codes: false, me: null } : null)
   const again = useCallback(async () => setWho(await request<SignedIn>('login')), [])
   const reload = useCallback(async () => {
     const all = await request<Book[]>('books')
@@ -113,7 +113,7 @@ function Library() {
   const book = books?.find((b) => b.id === currentBook())
   useEffect(() => { if (!inside) again().catch((e: Error) => setError(e.message)) }, [again])
   useEffect(() => {
-    const out = () => setWho({ on: true, me: null })
+    const out = () => setWho((w) => ({ on: true, codes: w?.codes === true, me: null }))
     addEventListener('signed-out', out)
     return () => removeEventListener('signed-out', out)
   }, [])
@@ -121,7 +121,7 @@ function Library() {
   // Somebody else's books must not stay on the page, so each person starts from nothing.
   useEffect(() => { setBooks(null); if (who && !asked) reload().catch((e: Error) => setError(e.message)) }, [who === null, asked, mine, reload])
   useLayoutEffect(() => { if (book) dress(lookData(book.look)) }, [book])
-  if (asked) return <SignIn again={again} />
+  if (asked) return <SignIn codes={who.codes} again={again} />
   if (!book || !who) return error ? <main className="alone"><Problem text={error} /></main> : null
   return <WhoContext value={{ ...who, again }}><App key={`${mine} ${book.id}`} books={books!} book={book} reload={reload} turnTo={turnTo} /></WhoContext>
 }

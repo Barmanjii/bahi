@@ -1,20 +1,26 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { createServer, connect } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import { buildHouse, plainLogin, Profiles } from '../server/login.ts'
 import { readAddress } from '../server/http.ts'
+import { isEmail, speak } from '../server/post.ts'
+import type { Letter, Send } from '../server/post.ts'
 import { Shelf } from '../server/shelf.ts'
 
 const PASS = 'paper kite string', OTHER = 'brass lamp oil'
 
 /** A house with one book, and a browser that keeps its cookie. */
-function fresh(folder: string | null = null) {
+function fresh(folder: string | null = null, send?: Send) {
   const shelf = new Shelf(folder)
   if (!shelf.list().length) shelf.create('First book', 'personal', PLAIN_LOOK)
-  const app = buildHouse(new Profiles(folder, shelf))
+  const app = buildHouse(new Profiles(folder, shelf, send))
   const browser = () => {
     let cookie = '', raw = ''
     const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -35,7 +41,7 @@ test('a login is written one way', () => {
 
 test('without a profile there is no login, and the first one keeps the books that were there', async () => {
   const browser = fresh(), me = browser(), stranger = browser()
-  assert.deepEqual((await me.call('GET', 'login')).json, { on: false, me: null })
+  assert.deepEqual((await me.call('GET', 'login')).json, { on: false, codes: false, me: null })
   assert.equal((await me.call('GET', 'books')).json[0].name, 'First book')
   assert.equal((await me.call('POST', 'profiles', { name: 'Asha', login: '98765 43210', password: 'short' })).status, 400)
   assert.equal((await me.call('POST', 'profiles', { name: 'Asha', login: '98765 43210', password: PASS })).status, 200)
@@ -43,7 +49,7 @@ test('without a profile there is no login, and the first one keeps the books tha
   assert.match(me.raw(), /SameSite=Lax/)
   const now = (await me.call('GET', 'login')).json
   assert.deepEqual([now.on, now.me.name, now.me.owner], [true, 'Asha', true])
-  assert.deepEqual(Object.keys(now.me).sort(), ['id', 'login', 'name', 'owner'])
+  assert.deepEqual(Object.keys(now.me).sort(), ['email', 'id', 'login', 'name', 'owner'])
   assert.equal((await me.call('GET', 'books')).json[0].name, 'First book')
 
   for (const [method, path] of [['GET', 'books'], ['POST', 'books'], ['GET', 'profiles'], ['POST', 'profiles'], ['GET', 'book/first-book/export'], ['POST', 'book/first-book/delete_everything'], ['PUT', 'login/password'], ['POST', 'login/off'], ['GET', 'nothing']]) {
@@ -140,4 +146,98 @@ test('another address works only over HTTPS, and only once the login is on', asy
   assert.equal((await call('books', mine, { name: 'From the phone', template: 'blank', look: PLAIN_LOOK })).status, 200)
   assert.equal((await call('book/first-book/gmail/connect', mine, {})).status, 400)
   for (const wrong of [{ origin: 'https://evil.example' }, { origin: 'http://localhost:4321' }, { host: 'other.example.net' }]) assert.equal((await call('books', { ...mine, ...wrong })).status, 403)
+})
+
+/** A login for Asha that can email codes, and the letters it sent. */
+async function withCodes() {
+  const letters: Letter[] = [], browser = fresh(null, async (_from, letter) => { letters.push(letter) }), me = browser()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  await me.call('POST', 'profiles', { name: 'Ravi', login: 'ravi', password: OTHER })
+  assert.equal((await me.call('PUT', 'login/sender', { email: 'asha@example.com', app_password: 'abcd efgh ijkl mnop', old: 'not this one' })).status, 400)
+  assert.equal((await me.call('PUT', 'login/sender', { email: 'asha@example.com', app_password: 'abcd efgh ijkl mnop', old: PASS })).status, 200)
+  return { browser, me, letters, code: () => letters.at(-1)!.text.slice(0, 6) }
+}
+
+test('a code from an email signs in once, and can set a new password', async () => {
+  const { browser, me, letters, code } = await withCodes(), phone = browser()
+  const now = await me.call('GET', 'login')
+  assert.deepEqual([now.json.codes, now.json.me.email], [true, 'asha@example.com'])
+  assert.doesNotMatch(JSON.stringify(now.json) + JSON.stringify((await me.call('GET', 'profiles')).json), /abcd/)
+  const { ticket } = (await phone.call('POST', 'login/code', { login: 'Asha' })).json
+  assert.equal(letters.at(-1)!.to, 'asha@example.com')
+  assert.doesNotMatch(letters.at(-1)!.subject, /\d/)
+  // Too short a password does not use the code up.
+  assert.equal((await phone.call('POST', 'login/code/check', { ticket, code: code(), password: 'short' })).status, 400)
+  assert.equal((await phone.call('POST', 'login/code/check', { ticket: 'another browser', code: code() })).status, 400)
+  assert.equal((await phone.call('POST', 'login/code/check', { ticket, code: code(), password: OTHER })).status, 200)
+  // A new password signs the other devices out.
+  assert.deepEqual([(await phone.call('GET', 'books')).status, (await me.call('GET', 'books')).status], [200, 401])
+  assert.equal((await browser().call('POST', 'login/code/check', { ticket, code: code() })).status, 400)
+  assert.equal((await me.call('POST', 'login', { login: 'asha', password: OTHER })).status, 200)
+})
+
+test('nobody learns which logins exist, and codes cannot be guessed or asked for endlessly', async () => {
+  const { browser, letters, code } = await withCodes(), thief = browser(), sent = letters.length
+  for (const login of ['nobody', 'ravi']) {
+    const r = await thief.call('POST', 'login/code', { login })
+    assert.deepEqual([r.status, Object.keys(r.json)], [200, ['ticket']])
+    assert.equal((await thief.call('POST', 'login/code', { login })).status, 429)
+  }
+  assert.equal(letters.length, sent)
+  const { ticket } = (await thief.call('POST', 'login/code', { login: 'asha' })).json, right = code(), wrong = right === '000000' ? '000001' : '000000'
+  for (let i = 0; i < 5; i++) assert.equal((await thief.call('POST', 'login/code/check', { ticket, code: wrong })).status, 400)
+  assert.equal((await thief.call('POST', 'login/code/check', { ticket, code: right })).status, 400)
+})
+
+test('only the owner sets who sends the codes, and each person needs their password to change their address', async () => {
+  const { browser, me, letters, code } = await withCodes(), ravi = browser()
+  await ravi.call('POST', 'login', { login: 'ravi', password: OTHER })
+  assert.equal((await ravi.call('PUT', 'login/sender', { email: 'ravi@example.com', app_password: 'x', old: OTHER })).status, 403)
+  assert.equal((await ravi.call('DELETE', 'login/sender')).status, 403)
+  assert.equal((await ravi.call('PUT', 'login/email', { email: 'ravi@example.com', old: PASS })).status, 400)
+  assert.equal((await ravi.call('PUT', 'login/email', { email: 'ravi@example.com', old: OTHER })).status, 200)
+  const { ticket } = (await browser().call('POST', 'login/code', { login: 'ravi' })).json
+  assert.equal(letters.at(-1)!.to, 'ravi@example.com')
+  // Turning the codes off ends the ones already sent.
+  const last = code()
+  assert.equal((await me.call('DELETE', 'login/sender')).status, 200)
+  assert.equal((await browser().call('POST', 'login/code/check', { ticket, code: last })).status, 400)
+  assert.equal((await browser().call('POST', 'login/code', { login: 'asha' })).status, 400)
+})
+
+test('a login made by an earlier version still opens', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-'))
+  mkdirSync(join(folder, 'profiles'))
+  const old = new DatabaseSync(join(folder, 'profiles', 'login.db'))
+  old.exec("CREATE TABLE profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, owner INTEGER NOT NULL) STRICT; INSERT INTO profiles VALUES ('owner', 'Asha', 'asha', 'x:y', 1)")
+  old.close()
+  for (let i = 0; i < 2; i++) assert.deepEqual(new Profiles(folder, new Shelf(null)).list(), [{ id: 'owner', name: 'Asha', login: 'asha', owner: true, email: null }])
+})
+
+test('an email is handed to the mail server the way it expects', async () => {
+  for (const wrong of ['a@b', 'a@example.com\r\nRCPT TO:<b@example.com>', 'a b@example.com', '<a@example.com>', 'a@example.com,b@example.com']) assert.equal(isEmail(wrong), false, wrong)
+  const heard: string[] = []
+  let refuse = false
+  const server = createServer((s) => {
+    let data = false
+    s.write('220 hello\r\n')
+    createInterface({ input: s }).on('line', (l) => {
+      heard.push(l)
+      if (data) { if (l === '.') { data = false; s.write('250 taken\r\n') } return }
+      if (l.startsWith('EHLO')) s.write('250-hello\r\n250 AUTH PLAIN\r\n')
+      else if (l.startsWith('AUTH')) s.write(refuse ? '535 no\r\n' : '235 yes\r\n')
+      else if (l === 'DATA') { data = true; s.write('354 go on\r\n') }
+      else s.write('250 ok\r\n')
+    })
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  const go = async () => { const line = connect((server.address() as AddressInfo).port, '127.0.0.1'); try { await speak(line, { email: 'asha@example.com', password: 'abcdefgh' }, { to: 'ravi@example.com', subject: 'Your code for Bahi', text: `.\n${'नमस्ते '.repeat(20)}` }) } finally { line.destroy() } }
+  try {
+    await go()
+    assert.equal(Buffer.from(heard[1].split(' ')[2], 'base64').toString(), '\0asha@example.com\0abcdefgh')
+    assert.deepEqual(heard.slice(2, 5), ['MAIL FROM:<asha@example.com>', 'RCPT TO:<ravi@example.com>', 'DATA'])
+    assert.equal(Buffer.from(heard.slice(heard.indexOf('') + 1, heard.indexOf('.')).join(''), 'base64').toString(), `.\n${'नमस्ते '.repeat(20)}`)
+    refuse = true
+    await assert.rejects(go(), /did not accept/)
+  } finally { server.close() }
 })

@@ -18,7 +18,7 @@ npm run demo           # http://localhost:4321 with sample data
 - Never add real financial data anywhere, including tests, screenshots and commit messages.
 - Money is an integer number of paise. Dates are `YYYY-MM-DD` strings, months are `YYYY-MM`.
 - The server listens on `127.0.0.1` only. Do not add an option to change that. Other devices come in through `BAHI_URL`, which needs HTTPS and the login.
-- No outbound requests, analytics, remote fonts or remote images. The one exception is `server/gmail.ts`, which talks to Google after a person connects Gmail.
+- No outbound requests, analytics, remote fonts or remote images. The exceptions are `server/gmail.ts`, which talks to Google after a person connects Gmail, and `server/post.ts`, which emails codes through Gmail after the owner sets it up.
 - Do not add a dependency when Node, React or the browser already covers the need.
 - API route segments use `snake_case`. Writes accept JSON only.
 - Exported functions have a one line comment that says what they do.
@@ -38,6 +38,7 @@ npm run demo           # http://localhost:4321 with sample data
 - `server/shelf.ts` opens the books. `server/books.ts` routes `/api/book/:id/*` to that book's API in `server/app.ts`.
 - `server/mail.ts` reads the text of one bank mail. A new wording needs a sample with made up names and numbers in `tests/mail.test.ts`. `server/inbox.ts` keeps what was found until the person adds it.
 - `server/gmail.ts` signs in to Google and fetches bank mails. Tests replace `fetch`, and must never reach Google.
+- `server/post.ts` sends one email through Gmail. Tests give `Profiles` a `send` of their own, and must never send mail.
 - `web/src/pdf.ts` gets the words out of a PDF in the page, so its password never reaches the server. `shared/pdf.ts` turns them into entries. A new layout needs a sample with made up data in `tests/pdf.test.ts`.
 - `server/patterns.ts` finds trends and what could be cut.
 - `server/views.ts` computes the month, year and recurring views. Calculations shared with the front end are in `shared/`.

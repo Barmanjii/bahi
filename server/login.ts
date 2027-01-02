@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -12,14 +12,19 @@ import { buildServer } from './books.ts'
 import { disconnect } from './gmail.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
+import { isEmail, sendByGmail } from './post.ts'
+import type { Send, Sender } from './post.ts'
 import { Shelf } from './shelf.ts'
 
-const DAYS = 30, COOKIE = 'bahi'
+const DAYS = 30, COOKIE = 'bahi', HOUR = 3_600_000
+/** How long a code from an email works. */
+const CODE_MINUTES = 10
 /** The fewest characters a password can have. */
 export const SHORTEST = 10
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, owner INTEGER NOT NULL) STRICT;
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE, until INTEGER NOT NULL) STRICT;`
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE, until INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS sender (one INTEGER PRIMARY KEY CHECK (one = 1), email TEXT NOT NULL, password TEXT NOT NULL) STRICT;`
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
 
@@ -40,7 +45,8 @@ const seal = async (password: string) => { const salt = randomBytes(16); return 
 const opens = async (password: string, sealed: string) => { const [salt, key] = sealed.split(':').map((x) => Buffer.from(x, 'hex')); return timingSafeEqual(await derive(password, salt), key) }
 const NOBODY = `${'0'.repeat(32)}:${'0'.repeat(64)}`
 
-interface Row { id: string; name: string; login: string; password: string; owner: number }
+interface Row { id: string; name: string; login: string; password: string; owner: number; email: string | null }
+const open = (p: Row): Profile => ({ id: p.id, name: p.name, login: p.login, owner: p.owner === 1, email: p.email })
 
 /** The profiles of one copy of Bahi. Without any, there is no login. The first one keeps the books that were already here. */
 export class Profiles {
@@ -48,10 +54,14 @@ export class Profiles {
   private readonly folder: string | null
   private readonly servers = new Map<string, { shelf: Shelf; app: Hono }>()
   private readonly tries = new Map<string, { count: number; until: number }>()
+  private readonly codes = new Map<string, { id: string | null; code: string; left: number; until: number }>()
+  private readonly asked = new Map<string, number[]>()
+  private readonly send: Send
   private readonly first: { shelf: Shelf; app: Hono }
 
   /** Without a folder everything lives in memory. `shelf` holds the books that are here without a login. */
-  constructor(folder: string | null, shelf: Shelf) {
+  constructor(folder: string | null, shelf: Shelf, send: Send = sendByGmail) {
+    this.send = send
     this.folder = folder && join(folder, 'profiles')
     this.first = { shelf, app: buildServer(shelf) }
     if (this.folder && existsSync(join(this.folder, 'login.db'))) this.openDb()
@@ -62,6 +72,8 @@ export class Profiles {
     if (this.folder) mkdirSync(this.folder, { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(this.folder ? join(this.folder, 'login.db') : ':memory:')
     this.db.exec(`PRAGMA foreign_keys = ON; ${SCHEMA}`)
+    // Logins made before codes could be emailed have no address.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'email'").get()) this.db.exec('ALTER TABLE profiles ADD COLUMN email TEXT')
     return this.db
   }
 
@@ -70,7 +82,7 @@ export class Profiles {
   /** True once someone has made the first profile. */
   get on(): boolean { return this.db !== null && this.db.prepare('SELECT 1 FROM profiles').get() !== undefined }
 
-  list(): Profile[] { return (this.openDb().prepare('SELECT id, name, login, owner FROM profiles ORDER BY owner DESC, name').all() as unknown as Row[]).map((p) => ({ id: p.id, name: p.name, login: p.login, owner: p.owner === 1 })) }
+  list(): Profile[] { return (this.openDb().prepare('SELECT * FROM profiles ORDER BY owner DESC, name').all() as unknown as Row[]).map(open) }
 
   /** Makes a profile. The first is the owner, who can add others. */
   async add(name: string, login: string, password: string, owner: boolean): Promise<string> {
@@ -102,6 +114,7 @@ export class Profiles {
     const sealed = await seal(password)
     this.openDb().prepare('UPDATE profiles SET password = ? WHERE id = ?').run(sealed, id)
     this.openDb().prepare('DELETE FROM sessions WHERE profile = ?').run(id)
+    this.dropCodes(id)
   }
 
   /** Starts a session and gives its secret. Only a hash of it is stored. */
@@ -116,7 +129,54 @@ export class Profiles {
 
   who(token: string | undefined): Profile | null {
     const p = token && this.db?.prepare('SELECT p.* FROM sessions s JOIN profiles p ON p.id = s.profile WHERE s.token = ? AND s.until > ?').get(sha(token), Date.now()) as unknown as Row | undefined
-    return p ? { id: p.id, name: p.name, login: p.login, owner: p.owner === 1 } : null
+    return p ? open(p) : null
+  }
+
+  private sender() { return this.db?.prepare('SELECT email, password FROM sender').get() as unknown as Sender | undefined }
+
+  /** True when a mailbox is set up to send codes from. */
+  get canSend(): boolean { return this.sender() !== undefined }
+
+  /** Sets the address a profile gets its codes at. */
+  setEmail(id: string, email: string | null) { this.openDb().prepare('UPDATE profiles SET email = ? WHERE id = ?').run(email, id); this.dropCodes(id) }
+
+  private dropCodes(id: string) { for (const [ticket, c] of this.codes) if (c.id === id) this.codes.delete(ticket) }
+
+  /** Sets the mailbox codes are sent from, once a first email from it went out. Without one, no codes are sent. */
+  async setSender(from: Sender | null) {
+    if (from) {
+      try { await this.send(from, { to: from.email, subject: 'Bahi can send codes now', text: 'Codes to sign in to Bahi will come from this address.\n' }) }
+      catch (e) { if (e instanceof HTTPException) throw e; console.error(e); throw bad('Could not send an email through Google. Check your internet connection and try again.') }
+    }
+    this.openDb().exec('DELETE FROM sender')
+    if (from) this.openDb().prepare('INSERT INTO sender (one, email, password) VALUES (1, ?, ?)').run(from.email, from.password)
+    else this.codes.clear()
+  }
+
+  /** Emails a code to the profile with this login. Gives a secret that goes with the code, also when there is no such profile, so nobody learns which logins exist. */
+  sendCode(login: string): string {
+    const from = this.sender(), now = Date.now(), key = sha(login).slice(0, 4)
+    if (!from) throw bad('This Bahi does not send codes. Sign in with your password.')
+    const times = (this.asked.get(key) ?? []).filter((t) => t > now - HOUR)
+    if (times.length >= 5) throw new HTTPException(429, { message: 'That is five codes in an hour. Try again later, or sign in with your password.' })
+    if (now - (times.at(-1) ?? 0) < 60_000) throw new HTTPException(429, { message: 'A code was just asked for. Wait a minute before asking for another.' })
+    this.asked.set(key, [...times, now])
+    for (const [k, c] of this.codes) if (c.until < now) this.codes.delete(k)
+    const p = this.one('login', login), code = String(randomInt(1_000_000)).padStart(6, '0'), ticket = randomBytes(24).toString('base64url')
+    this.codes.set(ticket, { id: p?.email ? p.id : null, code: sha(ticket + code), left: 5, until: now + CODE_MINUTES * 60_000 })
+    // Not waited for, because the time it takes would tell that the login exists.
+    if (p?.email) this.send(from, { to: p.email, subject: 'Your code for Bahi', text: `${code} is your code to sign in to Bahi. It works once, for ${CODE_MINUTES} minutes.\n\nIf you did not ask for it, someone else typed your login. They cannot get in without this code, so do not share it.\n` }).catch((e: Error) => console.error(`A code could not be emailed. ${e.message}`))
+    return ticket
+  }
+
+  /** Gives the profile a code belongs to. A code works once, and is gone after five wrong tries. */
+  useCode(ticket: string, code: string): string | null {
+    const c = this.codes.get(ticket)
+    if (!c || c.until < Date.now()) return null
+    const right = timingSafeEqual(Buffer.from(sha(ticket + code)), Buffer.from(c.code)) && c.id !== null
+    if (right || --c.left === 0) this.codes.delete(ticket)
+    // The profile can be gone by now.
+    return right ? this.one('id', c.id!)?.id ?? null : null
   }
 
   private folderOf = (id: string) => this.folder && join(this.folder, id)
@@ -145,13 +205,18 @@ export class Profiles {
   }
 
   /** Takes the login away. Only possible while the owner is the only profile. */
-  turnOff() { this.openDb().exec('DELETE FROM profiles') }
+  turnOff() { this.openDb().exec('DELETE FROM profiles; DELETE FROM sender'); this.codes.clear() }
 }
 
 const readPassword = (b: Body, key = 'password') => {
   const password = typeof b[key] === 'string' ? b[key] : ''
   if (password.length < SHORTEST || password.length > 200) throw bad('A password needs at least 10 characters. A few words together work well.')
   return password
+}
+const readEmail = (b: Body) => {
+  const email = readText(b, 'email', 'An email address', 100)
+  if (!isEmail(email)) throw bad('That is not an email address.')
+  return email
 }
 const readLogin = (b: Body) => {
   const login = plainLogin(readText(b, 'login', 'A phone number or name to sign in with', 40))
@@ -168,19 +233,45 @@ export function buildHouse(profiles: Profiles, address: URL | null = null): Hono
   const signedIn = (c: Context) => { const p = me(c); if (!p) throw new HTTPException(401, { message: 'Sign in first.' }); return p }
   const owner = (c: Context) => { const p = signedIn(c); if (!p.owner) throw new HTTPException(403, { message: 'Only the owner can do this.' }); return p }
   const welcome = (c: Context, id: string) => setCookie(c, COOKIE, profiles.signIn(id), { path: '/', secure: away(c), httpOnly: true, sameSite: 'Lax', maxAge: DAYS * 86_400 })
+  /** For changes that could hand a login to somebody else: whoever asks must know the password too. */
+  const sure = async (p: Profile, b: Body) => { if (await profiles.check(p.login, String(b.old ?? '')) !== p.id) throw bad('The password you use now is not right.') }
   const other = (c: Context) => {
     const p = profiles.list().find((x) => x.id === c.req.param('id') && !x.owner)
     if (!p) throw new HTTPException(404, { message: 'That profile is no longer here. Reload the page.' })
     return p
   }
 
-  app.get('/api/login', (c) => c.json({ on: profiles.on, me: me(c) }))
+  app.get('/api/login', (c) => c.json({ on: profiles.on, codes: profiles.canSend, me: me(c) }))
   app.post('/api/login', async (c) => {
     const b = await readBody(c), id = await profiles.check(plainLogin(readText(b, 'login', 'Your number or name', 40)), typeof b.password === 'string' ? b.password.slice(0, 200) : '')
     if (!id) throw new HTTPException(400, { message: 'That number or name and password do not go together.' })
     welcome(c, id)
     return c.json({ ok: true })
   })
+  app.post('/api/login/code', async (c) => c.json({ ticket: profiles.sendCode(plainLogin(readText(await readBody(c), 'login', 'Your number or name', 40))) }))
+  app.post('/api/login/code/check', async (c) => {
+    // A new password is read first, so one that is too short does not use up the code.
+    const b = await readBody(c), fresh = b.password ? readPassword(b) : null
+    const id = profiles.useCode(String(b.ticket ?? ''), String(b.code ?? '').replace(/\s/g, ''))
+    if (!id) throw bad('That code is wrong or too old. Check it, or ask for a new one.')
+    if (fresh) await profiles.setPassword(id, fresh)
+    welcome(c, id)
+    return c.json({ ok: true })
+  })
+  app.put('/api/login/email', async (c) => {
+    const p = signedIn(c), b = await readBody(c), email = b.email ? readEmail(b) : null
+    await sure(p, b)
+    profiles.setEmail(p.id, email)
+    return c.json({ ok: true })
+  })
+  app.put('/api/login/sender', async (c) => {
+    const p = owner(c), b = await readBody(c), email = readEmail(b), password = readText(b, 'app_password', 'The app password', 40).replace(/\s/g, '')
+    await sure(p, b)
+    await profiles.setSender({ email, password })
+    if (!p.email) profiles.setEmail(p.id, email)
+    return c.json({ ok: true })
+  })
+  app.delete('/api/login/sender', async (c) => { owner(c); await profiles.setSender(null); return c.json({ ok: true }) })
   app.delete('/api/login', (c) => {
     const token = getCookie(c, COOKIE)
     if (token) profiles.signOut(token)
@@ -189,7 +280,7 @@ export function buildHouse(profiles: Profiles, address: URL | null = null): Hono
   })
   app.put('/api/login/password', async (c) => {
     const p = signedIn(c), b = await readBody(c), fresh = readPassword(b)
-    if (await profiles.check(p.login, String(b.old ?? '')) !== p.id) throw bad('The password you use now is not right.')
+    await sure(p, b)
     await profiles.setPassword(p.id, fresh)
     welcome(c, p.id)
     return c.json({ ok: true })
@@ -197,7 +288,7 @@ export function buildHouse(profiles: Profiles, address: URL | null = null): Hono
   app.post('/api/login/off', async (c) => {
     const p = owner(c), b = await readBody(c)
     if (profiles.list().length > 1) throw bad('Delete the other profiles first.')
-    if (await profiles.check(p.login, String(b.old ?? '')) !== p.id) throw bad('The password is not right.')
+    await sure(p, b)
     profiles.turnOff()
     deleteCookie(c, COOKIE, { path: '/' })
     return c.json({ ok: true })
