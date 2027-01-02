@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Mailboxes } from '../shared/types.ts'
+import { readAccess, writeAccess } from './access.ts'
+import type { Access } from './access.ts'
 import { readSetting, writeSetting } from './db.ts'
 import { bad } from './http.ts'
 import { addFromInbox, inbox, takeMails } from './inbox.ts'
@@ -9,7 +11,7 @@ import type { Mail } from './mail.ts'
 
 /**
  * Reads bank mails from a person's own Gmail. Google is the only address on the internet this app ever talks to, and only after
- * they connect. The permission is read only, and the token stays in the book's settings, which an export leaves out.
+ * they connect. The permission is read only, and the token stays in a file of its own, never in the book or an export.
  */
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -20,7 +22,8 @@ const BATCH = 40, AT_ONCE = 10
 const A_MINUTE = 90
 
 export interface Key { id: string; secret: string }
-interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
+interface Box { email: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
+interface Saved extends Box, Access {}
 interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number; read?: number[] }
 interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
 
@@ -28,12 +31,31 @@ interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: stri
 const started = new Map<string, Started>()
 const live = new WeakMap<DatabaseSync, Map<string, Live>>()
 
-/** The connected mailboxes. Earlier versions kept a single one, or null. */
-const saved = (db: DatabaseSync): Saved[] => [JSON.parse(readSetting(db, 'gmail') ?? 'null') as Saved | Saved[] | null].flat().filter((b) => b !== null)
-const save = (db: DatabaseSync, boxes: Saved[]) => writeSetting(db, 'gmail', JSON.stringify(boxes))
+/** What the book itself says about its mailboxes. Earlier versions kept a single one, or null, and the access with it. */
+const inBook = (db: DatabaseSync) => [JSON.parse(readSetting(db, 'gmail') ?? 'null') as Box | (Box & Partial<Access>)[] | null].flat().filter((b) => b !== null) as (Box & Partial<Access>)[]
+/** The connected mailboxes. One without its access, such as in a book from another computer, has to be connected again. */
+const saved = (db: DatabaseSync): Saved[] => {
+  const boxes = inBook(db), access = boxes.length ? readAccess(db) : {}
+  return boxes.map((b) => {
+    const has = b.refresh && b.key ? { key: b.key, refresh: b.refresh } : Object.hasOwn(access, b.email) ? access[b.email] : null
+    return has ? { ...b, ...has } : { ...b, key: { id: '', secret: '' }, refresh: '', ended: true }
+  })
+}
+const save = (db: DatabaseSync, boxes: Saved[]) => {
+  // The access goes first, so that a mailbox is never left without it half way.
+  writeAccess(db, Object.fromEntries(boxes.filter((b) => b.refresh).map((b) => [b.email, { key: b.key, refresh: b.refresh }])))
+  writeSetting(db, 'gmail', JSON.stringify(boxes.map(({ key: _key, refresh: _refresh, ...box }): Box => box)))
+}
+/** Takes the access that an earlier version kept in the book out of it. */
+export function moveAccess(db: DatabaseSync) {
+  if (!inBook(db).some((b) => b.refresh)) return
+  save(db, saved(db))
+  // The log beside the book still has the old words until it is emptied.
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+}
 const change = (db: DatabaseSync, box: Saved) => save(db, saved(db).map((b) => (b.email === box.email ? box : b)))
 /** The same box as it is now, or nothing when it was disconnected or connected again in the meantime. */
-const still = (db: DatabaseSync, box: Saved) => saved(db).find((b) => b.refresh === box.refresh)
+const still = (db: DatabaseSync, box: Saved) => saved(db).find((b) => b.email === box.email && b.refresh === box.refresh)
 const liveOf = (db: DatabaseSync, email: string) => {
   const all = live.get(db) ?? new Map<string, Live>()
   live.set(db, all)
@@ -109,6 +131,7 @@ export async function finishConnect(state: string, code: string | undefined): Pr
 }
 
 async function token(db: DatabaseSync, s: Saved, now: Live): Promise<string> {
+  if (!s.refresh) throw bad(`Connect ${s.email} again. This book has no access to it here.`)
   if (now.token && now.until! > Date.now() + 60_000) return now.token
   const answer = await ask('https://oauth2.googleapis.com/token', form({ client_id: s.key.id, ...(s.key.secret && { client_secret: s.key.secret }), refresh_token: s.refresh, grant_type: 'refresh_token' }))
   const t = await answer.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string }
@@ -244,6 +267,7 @@ export async function disconnect(db: DatabaseSync, email: string): Promise<{ tol
   save(db, all.filter((b) => b !== s))
   live.get(db)?.delete(email)
   if (!s) return { told: true }
+  if (!s.refresh) return { told: false }
   return { told: await ask('https://oauth2.googleapis.com/revoke', form({ token: s.refresh })).then((r) => r.ok, () => false) }
 }
 

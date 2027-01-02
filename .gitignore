@@ -6,6 +6,7 @@ data/
 # Nor does a key from Google.
 client_secret*.json
 google.json
+*.gmail.json
 *.db
 *.db-*
 *.csv

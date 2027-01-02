@@ -79,11 +79,16 @@ export class DatabaseSync {
     return statement
   }
   bytes() { return sqlite.capi.sqlite3_js_db_export(this.db.pointer!) }
+  /** The books here are not files, so nothing is kept beside them. */
+  location() { return null }
   close() { open.delete(this.path); this.db.close() }
 }
 
 export const mkdirSync = () => undefined
 export const chmodSync = () => undefined
+/** Only for what is kept beside a book that is a file. */
+export const readFileSync = () => { throw new Error('No files in the demo.') }
+export const writeFileSync = readFileSync, renameSync = readFileSync
 export const readdirSync = (folder: string) => [...files.keys()].filter((p) => p.startsWith(`${folder}/`)).map((p) => p.slice(folder.length + 1))
 export const rmSync = (path: string) => { files.delete(path) }
 export const join = (...parts: string[]) => parts.join('/')
