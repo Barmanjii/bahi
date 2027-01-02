@@ -139,6 +139,9 @@ export function readMail(mail: Pick<Mail, 'subject' | 'date' | 'text' | 'pasted'
   return { kind: 'entry', last4, date: near ?? mail.date, amount: out ? -paise : paise, description: description.slice(0, 200) }
 }
 
+/** The 12 digit number that UPI gives a payment. A bank's mail and its SMS carry the same one. */
+export const referenceIn = (text: string) => text.match(/\b(?:upi|ref|reference|rrn)\b[^\n]{0,40}?(?<!\d)(\d{12})(?!\d)/i)?.[1] ?? null
+
 /** Splits pasted text into messages, when more than one of them tells of a payment and its account. Otherwise it is one mail. */
 export function messagesIn(text: string, date: string): string[] {
   for (const apart of [/\n\s*\n/, /\n/]) {
