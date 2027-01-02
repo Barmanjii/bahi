@@ -14,6 +14,7 @@ import { Cover, Slip } from './book.tsx'
 import type { Note, Writing } from './book.tsx'
 import { BookShelf, lookData, Mini } from './books.tsx'
 import { CardPage } from './cards.tsx'
+import { ComingUp } from './dues.tsx'
 import { InboxPage, useMailAtStart } from './inbox.tsx'
 import { LoansPage } from './loans.tsx'
 import { RepeatingPage } from './repeating.tsx'
@@ -72,6 +73,7 @@ function App({ books, book, reload, turnTo }: AppProps) {
         <button className="brand" aria-label={`${book.name}. Your books`} onClick={() => setDialog(<BookShelf />)}><Mini look={book.look} /><span>{book.name}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>
         <ul>{NAV.map(([p, label, brief, icon]) => <li key={p} className={brief ? undefined : 'wide-only'}><a href={`#/${p}`} aria-label={p === 'inbox' && ledger.setup.waiting ? `Inbox, ${ledger.setup.waiting} waiting` : label} aria-current={at === p ? 'page' : undefined} data-near={onPhone === p || undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span>{p === 'inbox' && ledger.setup.waiting > 0 && <b className="count">{ledger.setup.waiting}</b>}<span className="brief">{brief}</span></a></li>)}</ul>
         <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
+        <ComingUp />
         <div className="spine-actions">
           <button onClick={() => setDialog(<ImportStatement />)}><span className="full">Add statement</span><span className="brief">+ Statement</span></button>
           <button onClick={() => setDialog(<AddEntry />)} disabled={!ledger.setup.accounts.length}><span className="full">Add entry</span><span className="brief">+ Entry</span></button>

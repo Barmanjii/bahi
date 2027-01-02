@@ -12,16 +12,28 @@ const ONE: Record<DueGroup, string> = { card: 'Card bill', loan: 'EMI', sip: 'SI
 const VIEWS = { type: 'By type', date: 'By date' }
 const sum = (ds: Due[]) => ds.reduce((s, d) => s + d.amount, 0)
 
+function whenDue(d: Due, today: string) {
+  const n = daysBetween(today, d.date)
+  return n < 0 ? `${-n} ${n === -1 ? 'day' : 'days'} late` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? `In ${n} days` : day(d.date, today)
+}
+
+/** The next payments, in the free part of the side menu on a laptop. As many as there is room for. */
+export function ComingUp() {
+  const { setup } = useLedger(), next = setup.dues.filter((d) => !d.onCard).slice(0, 8)
+  return next.length > 0 && (
+    <a className="coming-up" href="#/month"><b>Coming up</b>
+      {next.map((d) => <span key={`${d.kind}${d.id}${d.name}${d.accountId}`}><span className="name">{d.name}</span><Money paise={d.amount} /><small>{whenDue(d, setup.today)}</small></span>)}
+    </a>
+  )
+}
+
 /** What is left to pay this month, as one total for each type that opens to show its parts, or all of it by date. Next month waits in a closed list. */
 export function DueList({ dues }: { dues: Due[] }) {
   const { setup, open } = useLedger()
   const act = useAct()
   const [view, setView] = useState<keyof typeof VIEWS>(() => (localStorage.getItem('dues') === 'date' ? 'date' : 'type'))
   const account = (d: Due) => setup.accounts.find((a) => a.id === d.accountId)?.name
-  const when = (d: Due) => {
-    const n = daysBetween(setup.today, d.date)
-    return n < 0 ? `${-n} ${n === -1 ? 'day' : 'days'} late` : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n < 7 ? `In ${n} days` : day(d.date, setup.today)
-  }
+  const when = (d: Due) => whenDue(d, setup.today)
   const month = setup.today.slice(0, 7), fromBank = dues.filter((d) => !d.onCard), onCard = dues.filter((d) => d.onCard)
   const now = fromBank.filter((d) => d.date.slice(0, 7) <= month), later = fromBank.filter((d) => !now.includes(d))
   const about = (d: Due, grouped: boolean) => [
@@ -55,8 +67,7 @@ export function DueList({ dues }: { dues: Due[] }) {
           <details key={label} className="due-group">
             <summary>
               <Sticker icon={groupIcon(setup, label)} />
-              <span className="what">{label}<small>{rows.length === 1 ? rows[0].name : `${rows.length} payments`}</small>
-                <small className={late ? 'late' : undefined}>{late ? `${late} late` : rows.length > 1 ? `Next ${when(rows[0]).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : when(rows[0])}</small></span>
+              <span className="what">{label}<small>{rows.length === 1 ? rows[0].name : `${rows.length} payments`}, <span className={late ? 'late' : undefined}>{late ? `${late} late` : `${rows.length > 1 ? 'next ' : ''}${when(rows[0]).replace(/^(In|To)/, (c) => c.toLowerCase())}`}</span></small></span>
               <Money paise={sum(rows)} />
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
               <span className="bar"><i style={{ width: `${(sum(rows) / sum(now)) * 100}%` }} /></span>

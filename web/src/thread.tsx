@@ -52,7 +52,7 @@ export function Thread({ points, name, now: nowLabel, after }: { points: Point[]
   }, [])
 
   const now = Math.max(0, points.findLastIndex((p) => !p.ahead)), last = points.length - 1, ahead = now < last
-  const H = W < 600 ? 186 : 222, T = 34, B = 60, edge = 14
+  const H = W < 600 ? 186 : 192, T = 34, B = 60, edge = 14
   const low = Math.min(...points.map((p) => p.value)), high = Math.max(...points.map((p) => p.value))
   const X = (i: number) => edge + ((W - 2 * edge) * i) / Math.max(1, last)
   const Y = (v: number) => T + (H - T - B) * (high === low ? 0.5 : 1 - (v - low) / (high - low))

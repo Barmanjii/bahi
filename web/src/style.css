@@ -142,7 +142,7 @@ main { --wide: 1480px; --side: clamp(20px, 3.4vw, 48px); margin: 14px 18px 18px 
 summary { cursor: pointer; font-weight: 500; }
 .dues .switch { margin: 4px 0 10px; }
 .due-group summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 16px; align-items: center; gap: 8px 12px; margin-inline: -8px; padding: 4px 8px; border-radius: 8px; list-style: none; } .due-group summary::-webkit-details-marker { display: none; } .due-group summary:hover { background: var(--press); }
-.due-group summary .what small.late { color: var(--alert); font-weight: 600; } .due-group summary > svg { width: 16px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; } .due-group[open] summary > svg { transform: rotate(180deg); }
+.due-group summary .what .late { color: var(--alert); font-weight: 600; } .due-group summary > svg { width: 16px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; } .due-group[open] summary > svg { transform: rotate(180deg); }
 .due-group .bar { grid-column: 1 / -1; align-self: auto; } .due-group summary .money { font-size: var(--lead); font-weight: 600; } .due-group ol { padding-left: 14px; margin-left: 13px; border-left: 2px solid var(--crease); } .due-group li:first-child { border-top: 0; }
 details[open] summary { margin-bottom: 8px; }
 
@@ -643,7 +643,7 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
   .chart { padding: 14px 10px; }
   .filters input { flex-basis: 100%; } .filters select { flex: 1 1 0; width: 0; min-width: 0; max-width: none; text-overflow: ellipsis; }
 }
-@media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
+
 @media (max-width: 360px) { .weave-title { flex-wrap: wrap; } .brand .mini { display: none; } .spine { gap: 4px; padding-inline: 10px; } .spine-actions { gap: 4px; } .spine-actions button { padding: 3px 7px; font-size: var(--small); } .weave h1 { font-size: var(--title); } }
 @media (max-width: 600px) {
   .weave header { grid-template-columns: minmax(0, 1fr); } .weave dl { padding-bottom: 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px 16px; } .weave dl:has(> div:nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }
@@ -703,3 +703,27 @@ input[type=radio] { flex: none; width: 17px; height: 17px; margin: 0; accent-col
 .sign-in form { display: grid; gap: 16px; width: min(400px, 100%); padding: 28px 26px; border-radius: 14px; } .sign-in h1 { display: flex; align-items: center; gap: 12px; font-size: var(--title); color: var(--ink); } .sign-in img { width: 44px; height: 44px; }
 .sign-in .primary { min-height: 46px; } .sign-in .problem { margin: 0; } .sign-in summary { cursor: pointer; } .sign-in code { overflow-wrap: anywhere; }
 .tasks + .hint { margin-top: 14px; } .task-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* On a laptop the width is used first, so that less has to be scrolled */
+.columns, .columns > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; } .columns .block { margin: 0; }
+.coming-up { display: none !important; }
+@media (min-width: 861px) {
+  .spine .coming-up { display: flex !important; flex-flow: column wrap; flex: 1 1 0; align-items: stretch; gap: 0 40px; min-height: 0; container-type: size; margin: 14px 0 0; padding: 0; overflow: hidden; align-content: flex-start; border-radius: 0; border-top: 1px solid color-mix(in srgb, var(--on-cover) 22%, transparent); }
+  .coming-up > b { width: 100%; padding: 12px 12px 4px; color: var(--on-cover); } .coming-up > span { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 5px 12px; color: var(--on-cover); font-size: var(--small); } .coming-up small { color: var(--on-cover-2); } .coming-up .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spine-actions { padding-top: 14px; }
+}
+@container (max-height: 84px) { .coming-up > * { display: none !important; } }
+@media (min-width: 861px) and (max-height: 860px) { .spine { padding-block: 18px; } .brand { margin-bottom: 12px; } .spine a:not(.coming-up) { padding-block: 5px; margin-bottom: 1px; } .spine .coming-up { margin-top: 8px; } .spine-actions { padding-top: 8px; } }
+@media (min-width: 1121px) {
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .loans { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; } .columns .choices { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .spread { grid-template-columns: minmax(0, 1fr) 400px; } main { padding-bottom: 36px; }
+  .line { padding-block: 6px; }
+  .entries section { display: grid; grid-template-columns: 168px minmax(0, 1fr); border-top: 1px solid var(--crease); } .entries section:first-child { border-top: 0; }
+  .entries h2 { align-self: start; flex-direction: column; gap: 0; padding: 14px 0 10px 22px; border: 0; background: none; } .entries section + section h2 { margin: 0; } .entries h2 small { color: var(--ink-2); }
+  .entries ul { grid-column: 2; padding-block: 4px; } .entries li { padding-block: 6px; } .rest-days { grid-column: 1 / -1; padding: 8px 22px; border-bottom: 1px solid var(--crease); }
+  .weave header { display: flex; align-items: end; gap: 6px 36px; } .weave-title { display: contents; } .weave-title > :nth-child(2) { order: 4; align-self: center; margin-left: auto; } .weave header:has(dl) .weave-title > :nth-child(2) { margin-left: 0; } .weave h1 { align-self: center; }
+  .left strong { font-size: clamp(48px, 4.4vw, 80px); } .weave dl { order: 3; margin-left: auto; padding-bottom: 10px; } .weave { margin-bottom: 20px; } .weave header { justify-content: start; }
+}
+.covers + .loans { margin-top: 22px; }
+@media (min-width: 1700px) { .spread { grid-template-columns: minmax(0, 1fr) 440px; } }
