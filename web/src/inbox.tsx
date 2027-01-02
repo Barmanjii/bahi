@@ -85,14 +85,20 @@ const Promises = () => (
   </ul>
 )
 
+interface Step { found: number; left: number; total: number; wait: number }
 /** Reads every waiting mail a few at a time, and says how far it is after each step. Gives how many payments and bills were new. */
-async function readAll(step: (s: { found: number; left: number; total: number }) => void) {
-  let all = 0
+async function readAll(step: (s: Step) => void) {
+  let all = 0, before = Infinity, stuck = 0
   for (let left = 1; left > 0;) {
-    const s = await api<{ found: number; left: number; total: number }>('gmail/read', 'POST', {})
+    const s = await api<Step>('gmail/read', 'POST', {})
     all += s.found
     left = s.left
     step(s)
+    // Google sets a limit for each minute. Waiting it out is normal, but not many times with nothing read in between.
+    stuck = s.wait && left >= before ? stuck + 1 : 0
+    before = left
+    if (stuck > 4) throw new Error('Google keeps asking to slow down. What was read so far is kept. Try again in an hour.')
+    if (left && s.wait) await new Promise((done) => setTimeout(done, s.wait * 1000))
   }
   return all
 }
@@ -128,7 +134,8 @@ function Mailbox({ cameBack }: { cameBack: string | null }) {
     setProgress('Looking for mails')
     try {
       const found = await readAll((s) => {
-        if (s.left) setProgress(`Read ${s.total - s.left} of ${s.total} mails`)
+        // Google allows about 90 mails a minute.
+        if (s.left) setProgress(s.total ? `Read ${s.total - s.left} of ${s.total} mails${s.left > 90 ? `, about ${Math.ceil(s.left / 90)} min left` : ''}` : 'Google asked to slow down. Going on in a minute')
         if (s.found) changed()
       })
       say(found ? `${found} new from your mail` : 'Nothing new in your mail')

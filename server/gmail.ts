@@ -15,11 +15,13 @@ const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 /** The Google key of this copy of Bahi. Everyone who uses this copy connects with it. */
 let shared: Key | null = null
-const BATCH = 40
+const BATCH = 40, AT_ONCE = 10
+/** Google lets a person read 100 whole mails a minute, so this stays a little below it. */
+const A_MINUTE = 90
 
 export interface Key { id: string; secret: string }
 interface Saved { key: Key; email: string; refresh: string; since: number; readAt: number | null; ended?: boolean; auto?: boolean }
-interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number }
+interface Live { token?: string; until?: number; queue?: string[]; total: number; began: number; read?: number[] }
 interface Started { db: DatabaseSync; key: Key; verifier: string; redirect: string; back: string; since: number; until: number }
 
 /** Sign-ins that were started and not finished yet, by their one time code. */
@@ -107,7 +109,10 @@ async function token(db: DatabaseSync, s: Saved, now: Live): Promise<string> {
   return now.token = t.access_token
 }
 
-/** Asks Gmail for something, waiting and trying again when it says to slow down. */
+/** Google wants a pause of about a minute. */
+class TooFast extends Error {}
+
+/** Asks Gmail for something, trying again a few times when it says to slow down. */
 async function get<T>(path: string, bearer: string): Promise<T | null> {
   for (let wait = 1000; ; wait *= 2) {
     const answer = await ask(`${GMAIL}/${path}`, { headers: { authorization: `Bearer ${bearer}` } })
@@ -116,7 +121,8 @@ async function get<T>(path: string, bearer: string): Promise<T | null> {
     const why = await answer.text()
     const slow = answer.status === 429 || answer.status >= 500 || (answer.status === 403 && /rateLimitExceeded/i.test(why))
     if (!slow && /accessNotConfigured|SERVICE_DISABLED/.test(why)) throw bad('The Gmail API is not turned on for this Google key. Turn it on in Google Cloud, wait a minute and try again.')
-    if (!slow || wait > 16_000) throw bad(slow ? 'Google asked to slow down. Try again in a few minutes.' : 'Google refused to show the mails. Connect Gmail again.')
+    if (!slow) throw bad('Google refused to show the mails. Connect Gmail again.')
+    if (wait > 2000) throw new TooFast('Google asked to slow down. Try again in a minute.')
     await new Promise((done) => setTimeout(done, wait))
   }
 }
@@ -158,8 +164,8 @@ function addKnown(db: DatabaseSync) {
   return addFromInbox(db, sure.map((i) => ({ id: i.id, categoryId: i.categoryId, again: false }))).added
 }
 
-/** Reads the next few mails. Call it again while `left` is more than zero. */
-export async function readGmail(db: DatabaseSync): Promise<{ found: number; left: number; total: number }> {
+/** Reads the next few mails. Call it again while `left` is more than zero, after `wait` seconds. */
+export async function readGmail(db: DatabaseSync): Promise<{ found: number; left: number; total: number; wait: number }> {
   const s = saved(db)
   if (!s) throw bad('Connect Gmail first.')
   const now = live.get(db) ?? { total: 0, began: 0 }
@@ -169,33 +175,39 @@ export async function readGmail(db: DatabaseSync): Promise<{ found: number; left
     const ids: string[] = [], began = Date.now()
     // Mails can arrive late, so each run looks at one day it has seen before.
     const q = `from:(${SENDERS.join(' OR ')}) after:${Math.floor((s.readAt ? s.since - 864e5 : s.since) / 1000)}`
-    for (let next: string | undefined = ''; next !== undefined;) {
-      const page: { messages?: { id: string }[]; nextPageToken?: string } | null = await get(`messages?${new URLSearchParams({ q, maxResults: '500', ...(next && { pageToken: next }) })}`, bearer)
-      ids.push(...(page?.messages ?? []).map((m) => m.id))
-      next = page?.nextPageToken
-    }
+    try {
+      for (let next: string | undefined = ''; next !== undefined;) {
+        const page: { messages?: { id: string }[]; nextPageToken?: string } | null = await get(`messages?${new URLSearchParams({ q, maxResults: '500', ...(next && { pageToken: next }) })}`, bearer)
+        ids.push(...(page?.messages ?? []).map((m) => m.id))
+        next = page?.nextPageToken
+      }
+    } catch (e) { if (e instanceof TooFast) return { found: 0, left: 1, total: 0, wait: 60 }; throw e }
     const known = db.prepare('SELECT 1 FROM inbox WHERE mail_id = ?')
     now.queue = ids.filter((id) => !known.get(`gmail:${id}`))
     now.total = now.queue.length
     now.began = began
   }
-  const batch = now.queue.slice(0, BATCH)
-  const mails: Mail[] = []
-  for (let i = 0; i < batch.length; i += 10) {
-    const some = await Promise.all(batch.slice(i, i + 10).map((id) => get<Message>(`messages/${id}?format=full`, bearer)))
-    for (const m of some) { const mail = m && toMail(m); if (mail) mails.push(mail) }
+  let found = 0, wait = 0
+  for (let n = 0; n < BATCH && now.queue?.length; n += AT_ONCE) {
+    const some = now.queue.slice(0, AT_ONCE), minute = Date.now() - 60_000, recent = (now.read ?? []).filter((t) => t > minute)
+    if (recent.length + some.length > A_MINUTE) { wait = Math.ceil((recent[AT_ONCE - 1] - minute) / 1000); break }
+    now.read = [...recent, ...some.map(() => Date.now())]
+    let mails: (Message | null)[]
+    try { mails = await Promise.all(some.map((id) => get<Message>(`messages/${id}?format=full`, bearer))) }
+    catch (e) { if (e instanceof TooFast) { wait = 60; break } throw e }
+    // Disconnected, or connected to another mailbox, while Google was answering.
+    if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0, wait: 0 }
+    found += takeMails(db, mails.flatMap((m) => (m && toMail(m)) ?? [])).found
+    now.queue = now.queue?.filter((id) => !some.includes(id))
   }
-  // Disconnected, or connected to another mailbox, while Google was answering.
-  if (saved(db)?.refresh !== s.refresh) return { found: 0, left: 0, total: 0 }
-  const { found } = takeMails(db, mails), done = new Set(batch)
-  if (saved(db)!.auto) addKnown(db)
-  now.queue = now.queue?.filter((id) => !done.has(id))
+  if (saved(db)?.auto) addKnown(db)
   const left = now.queue?.length ?? 0, total = now.total
   if (!left) {
     now.queue = undefined
-    save(db, { ...saved(db)!, since: now.began, readAt: Date.now() })
+    const still = saved(db)
+    if (still?.refresh === s.refresh) save(db, { ...still, since: now.began, readAt: Date.now() })
   }
-  return { found, left, total }
+  return { found, left, total, wait }
 }
 
 const partsOf = (p: Part): Part[] => [p, ...(p.parts ?? []).flatMap(partsOf)]
