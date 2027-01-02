@@ -22,14 +22,20 @@ function fresh(folder: string | null = null, send?: Send) {
   if (!shelf.list().length) shelf.create('First book', 'personal', PLAIN_LOOK)
   const app = buildHouse(new Profiles(folder, shelf, send))
   const browser = () => {
-    let cookie = '', raw = ''
+    const jar = new Map<string, string>()
+    let raw = ''
+    const cookies = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
     const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-      const r = await app.request(`http://localhost/api/${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', cookie, ...headers }, body: body ? JSON.stringify(body) : undefined })
-      const set = r.headers.get('set-cookie')
-      if (set) { raw = set; cookie = set.split(';')[0] }
+      const r = await app.request(`http://localhost/api/${path}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json', cookie: cookies(), ...headers }, body: body ? JSON.stringify(body) : undefined })
+      for (const set of r.headers.getSetCookie()) {
+        const [, name, value] = set.match(/^([^=]+)=([^;]*)/)!
+        if (name === 'bahi') raw = set
+        if (value) jar.set(name, value)
+        else jar.delete(name)
+      }
       return { status: r.status, json: await r.json() as any }
     }
-    return { call, cookie: () => cookie, raw: () => raw }
+    return { call, cookie: cookies, raw: () => raw }
   }
   return browser
 }
@@ -155,7 +161,7 @@ async function withCodes() {
   await me.call('POST', 'profiles', { name: 'Ravi', login: 'ravi', password: OTHER })
   assert.equal((await me.call('PUT', 'login/sender', { email: 'asha@example.com', app_password: 'abcd efgh ijkl mnop', old: 'not this one' })).status, 400)
   assert.equal((await me.call('PUT', 'login/sender', { email: 'asha@example.com', app_password: 'abcd efgh ijkl mnop', old: PASS })).status, 200)
-  return { browser, me, letters, code: () => letters.at(-1)!.text.slice(0, 6) }
+  return { browser, me, letters, code: () => letters.at(-1)!.text.slice(0, 8) }
 }
 
 test('a code from an email signs in once, and can set a new password', async () => {
@@ -184,7 +190,7 @@ test('nobody learns which logins exist, and codes cannot be guessed or asked for
     assert.equal((await thief.call('POST', 'login/code', { login })).status, 429)
   }
   assert.equal(letters.length, sent)
-  const { ticket } = (await thief.call('POST', 'login/code', { login: 'asha' })).json, right = code(), wrong = right === '000000' ? '000001' : '000000'
+  const { ticket } = (await thief.call('POST', 'login/code', { login: 'asha' })).json, right = code(), wrong = right === '00000000' ? '00000001' : '00000000'
   for (let i = 0; i < 5; i++) assert.equal((await thief.call('POST', 'login/code/check', { ticket, code: wrong })).status, 400)
   assert.equal((await thief.call('POST', 'login/code/check', { ticket, code: right })).status, 400)
 })
@@ -275,4 +281,28 @@ test('the files can only be read by the person who runs Bahi, and keep nothing o
   assert.equal((await me.call('DELETE', 'login/sender')).status, 200)
   assert.ok(!readFileSync(login).includes(secret))
   if (process.platform !== 'win32') for (const file of [login, join(folder, 'first-book.db'), join(folder, 'first-book.db-wal')]) assert.equal(statSync(file).mode & 0o777, 0o600)
+})
+
+test('a stranger who types a login again and again does not keep its owner out', async () => {
+  const browser = fresh(), me = browser(), thief = browser()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  await me.call('DELETE', 'login')
+  for (let i = 0; i < 5; i++) assert.equal((await thief.call('POST', 'login', { login: 'asha', password: 'wrong password' })).status, 400)
+  assert.equal((await thief.call('POST', 'login', { login: 'asha', password: PASS })).status, 429)
+  // The browser she used before counts its own tries, and opens nothing without the password.
+  assert.equal((await me.call('GET', 'books')).status, 401)
+  assert.equal((await me.call('POST', 'login', { login: 'asha', password: PASS })).status, 200)
+  // A new password makes every browser a stranger again, apart from the one that set it.
+  assert.equal((await me.call('PUT', 'login/password', { old: PASS, password: OTHER })).status, 200)
+  for (let i = 0; i < 5; i++) await me.call('POST', 'login', { login: 'asha', password: 'wrong password' })
+  assert.equal((await me.call('POST', 'login', { login: 'asha', password: OTHER })).status, 429)
+})
+
+test('many made up logins at once do not hold up the sign in', async () => {
+  const browser = fresh(), me = browser(), thief = browser()
+  await me.call('POST', 'profiles', { name: 'Asha', login: 'asha', password: PASS })
+  const all = Promise.all(Array.from({ length: 30 }, (_, i) => thief.call('POST', 'login', { login: `nobody ${i}`, password: PASS })))
+  assert.equal((await me.call('POST', 'login', { login: 'asha', password: PASS })).status, 200)
+  assert.equal((await all).filter((r) => r.status === 429).length, 20)
+  assert.equal((await thief.call('POST', 'login', { login: 'asha', password: 'x'.repeat(30_000) })).status, 413)
 })

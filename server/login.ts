@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
@@ -18,6 +19,10 @@ import type { Send, Sender } from './post.ts'
 import { Shelf } from './shelf.ts'
 
 const DAYS = 30, COOKIE = 'bahi', HOUR = 3_600_000
+/** Marks a browser that signed in before. It opens nothing by itself. */
+const KNOWN = 'bahi-known', KNOWN_DAYS = 365
+/** How many passwords from browsers nobody knows can wait to be checked. */
+const WAITING = 10
 /** How long a code from an email works. */
 const CODE_MINUTES = 10
 /** The fewest characters a password can have. */
@@ -25,6 +30,7 @@ export const SHORTEST = 10
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL, owner INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE, until INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS devices (token TEXT PRIMARY KEY, profile TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE, until INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS sender (one INTEGER PRIMARY KEY CHECK (one = 1), email TEXT NOT NULL, password TEXT NOT NULL) STRICT;`
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -56,6 +62,7 @@ export class Profiles {
   private readonly keyFile: string | null
   private readonly servers = new Map<string, { shelf: Shelf; app: Hono }>()
   private readonly tries = new Map<string, { count: number; until: number }>()
+  private strangers = 0
   private readonly codes = new Map<string, { id: string | null; code: string; left: number; until: number }>()
   private readonly asked = new Map<string, number[]>()
   private readonly send: Send
@@ -104,25 +111,46 @@ export class Profiles {
     return id
   }
 
-  /** Gives the profile with this login and password. After five wrong tries each next one has to wait, up to 15 minutes. */
-  async check(login: string, password: string): Promise<string | null> {
+  /**
+   * Gives the profile with this login and password. After five wrong tries each next one has to wait, up to 15 minutes. `own` counts the tries
+   * of someone who was signed in before by themselves, so a stranger who types the same login cannot keep them out.
+   */
+  async check(login: string, password: string, own?: string | null): Promise<string | null> {
     // A short hash keeps the list small, and treats logins that exist and those that do not alike.
-    const key = sha(login).slice(0, 4), now = Date.now(), seen = this.tries.get(key)
+    const key = own ?? sha(login).slice(0, 4), now = Date.now(), seen = this.tries.get(key)
     if (seen && seen.until > now) throw new HTTPException(429, { message: `Too many wrong tries. Try again in ${Math.ceil((seen.until - now) / 60_000)} min.` })
+    if (!own && this.strangers >= WAITING) throw new HTTPException(429, { message: 'Too many people are signing in at once. Try again in a minute.' })
     // Counted before the answer is known, so many tries at once do not get around it.
     const count = (seen?.count ?? 0) + 1
     this.tries.set(key, { count, until: count < 5 ? 0 : now + Math.min(15, 2 ** (count - 5)) * 60_000 })
-    const p = this.one('login', login), right = await opens(password, p?.password ?? NOBODY)
+    const p = this.one('login', login)
+    if (!own) this.strangers++
+    let right = false
+    try { right = await opens(password, p?.password ?? NOBODY) } finally { if (!own) this.strangers-- }
     if (!p || !right) return null
     this.tries.delete(key)
     return p.id
+  }
+
+  /** Remembers a browser that signed in, and gives the secret it keeps for that. Only a hash of it is stored. */
+  know(id: string): string {
+    const token = randomBytes(32).toString('base64url'), db = this.openDb()
+    db.prepare('DELETE FROM devices WHERE until < ?').run(Date.now())
+    db.prepare('INSERT INTO devices (token, profile, until) VALUES (?, ?, ?)').run(sha(token), id, Date.now() + KNOWN_DAYS * 86_400_000)
+    return token
+  }
+
+  /** What to count the tries of a browser under, when it signed in with this login before. */
+  knows(login: string, token: string | undefined): string | null {
+    const found = token && this.db?.prepare('SELECT 1 FROM devices d JOIN profiles p ON p.id = d.profile WHERE d.token = ? AND d.until > ? AND p.login = ?').get(sha(token), Date.now(), login)
+    return found ? `device ${sha(token)}` : null
   }
 
   /** Sets a new password and signs the profile out everywhere. */
   async setPassword(id: string, password: string) {
     const sealed = await seal(password)
     this.openDb().prepare('UPDATE profiles SET password = ? WHERE id = ?').run(sealed, id)
-    this.openDb().prepare('DELETE FROM sessions WHERE profile = ?').run(id)
+    for (const table of ['sessions', 'devices']) this.openDb().prepare(`DELETE FROM ${table} WHERE profile = ?`).run(id)
     this.dropCodes(id)
   }
 
@@ -182,7 +210,7 @@ export class Profiles {
     if (now - (times.at(-1) ?? 0) < 60_000) throw new HTTPException(429, { message: 'A code was just asked for. Wait a minute before asking for another.' })
     this.asked.set(key, [...times, now])
     for (const [k, c] of this.codes) if (c.until < now) this.codes.delete(k)
-    const p = this.one('login', login), code = String(randomInt(1_000_000)).padStart(6, '0'), ticket = randomBytes(24).toString('base64url')
+    const p = this.one('login', login), code = String(randomInt(100_000_000)).padStart(8, '0'), ticket = randomBytes(24).toString('base64url')
     this.codes.set(ticket, { id: p?.email ? p.id : null, code: sha(ticket + code), left: 5, until: now + CODE_MINUTES * 60_000 })
     // Not waited for, because the time it takes would tell that the login exists.
     if (p?.email) this.send(from, { to: p.email, subject: 'Your code for Bahi', text: `${code} is your code to sign in to Bahi. It works once, for ${CODE_MINUTES} minutes.\n\nIf you did not ask for it, someone else typed your login. They cannot get in without this code, so do not share it.\n` }).catch((e: Error) => console.error(`A code could not be emailed. ${e.message}`))
@@ -247,14 +275,22 @@ const readLogin = (b: Body) => {
 /** The whole server: signing in, the profiles, and the books of whoever is signed in. `address` is where it can be reached from other devices once the login is on. */
 export function buildHouse(profiles: Profiles, address: URL | null = null): Hono {
   const app = new Hono()
+  // Nobody needs to send much before they are signed in.
+  const little = bodyLimit({ maxSize: 20_000, onError: () => { throw new HTTPException(413, { message: 'Sign in first.' }) } })
+  app.use('/api/*', (c, next) => (profiles.on && !me(c) ? little(c, next) : next()))
   const on = () => profiles.on, away = (c: Context) => address !== null && c.req.header('host')?.toLowerCase() === address.host
   protect(app, address && { address, open: on }, on)
   const me = (c: Context) => profiles.who(getCookie(c, COOKIE))
   const signedIn = (c: Context) => { const p = me(c); if (!p) throw new HTTPException(401, { message: 'Sign in first.' }); return p }
   const owner = (c: Context) => { const p = signedIn(c); if (!p.owner) throw new HTTPException(403, { message: 'Only the owner can do this.' }); return p }
-  const welcome = (c: Context, id: string) => setCookie(c, COOKIE, profiles.signIn(id), { path: '/', secure: away(c), httpOnly: true, sameSite: 'Lax', maxAge: DAYS * 86_400 })
+  const welcome = (c: Context, id: string) => {
+    const { login } = profiles.list().find((p) => p.id === id)!
+    const keep = { path: '/', secure: away(c), httpOnly: true }
+    setCookie(c, COOKIE, profiles.signIn(id), { ...keep, sameSite: 'Lax', maxAge: DAYS * 86_400 })
+    if (!profiles.knows(login, getCookie(c, KNOWN))) setCookie(c, KNOWN, profiles.know(id), { ...keep, sameSite: 'Strict', maxAge: KNOWN_DAYS * 86_400 })
+  }
   /** For changes that could hand a login to somebody else: whoever asks must know the password too. */
-  const sure = async (p: Profile, b: Body) => { if (await profiles.check(p.login, String(b.old ?? '')) !== p.id) throw bad('The password you use now is not right.') }
+  const sure = async (p: Profile, b: Body) => { if (await profiles.check(p.login, String(b.old ?? ''), `profile ${p.id}`) !== p.id) throw bad('The password you use now is not right.') }
   const other = (c: Context) => {
     const p = profiles.list().find((x) => x.id === c.req.param('id') && !x.owner)
     if (!p) throw new HTTPException(404, { message: 'That profile is no longer here. Reload the page.' })
@@ -263,7 +299,8 @@ export function buildHouse(profiles: Profiles, address: URL | null = null): Hono
 
   app.get('/api/login', (c) => c.json({ on: profiles.on, codes: profiles.canSend, me: me(c) }))
   app.post('/api/login', async (c) => {
-    const b = await readBody(c), id = await profiles.check(plainLogin(readText(b, 'login', 'Your number or name', 40)), typeof b.password === 'string' ? b.password.slice(0, 200) : '')
+    const b = await readBody(c), login = plainLogin(readText(b, 'login', 'Your number or name', 40))
+    const id = await profiles.check(login, typeof b.password === 'string' ? b.password.slice(0, 200) : '', profiles.knows(login, getCookie(c, KNOWN)))
     if (!id) throw new HTTPException(400, { message: 'That number or name and password do not go together.' })
     welcome(c, id)
     return c.json({ ok: true })
