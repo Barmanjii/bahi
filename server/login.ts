@@ -10,6 +10,7 @@ import { HTTPException } from 'hono/http-exception'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import type { Profile } from '../shared/types.ts'
 import { buildServer } from './books.ts'
+import { keepPrivate } from './db.ts'
 import { disconnect, readKey, setKey } from './gmail.ts'
 import { bad, protect, readBody, readText } from './http.ts'
 import type { Body } from './http.ts'
@@ -82,8 +83,11 @@ export class Profiles {
   private openDb(): DatabaseSync {
     if (this.db) return this.db
     if (this.folder) mkdirSync(this.folder, { recursive: true, mode: 0o700 })
-    this.db = new DatabaseSync(this.folder ? join(this.folder, 'login.db') : ':memory:')
-    this.db.exec(`PRAGMA foreign_keys = ON; ${SCHEMA}`)
+    const path = this.folder ? join(this.folder, 'login.db') : ':memory:'
+    this.db = new DatabaseSync(path)
+    keepPrivate(path)
+    // An app password that was taken out must not stay behind in the file.
+    this.db.exec(`PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; ${SCHEMA}`)
     // Logins made before codes could be emailed have no address.
     if (!this.db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'email'").get()) this.db.exec('ALTER TABLE profiles ADD COLUMN email TEXT')
     return this.db

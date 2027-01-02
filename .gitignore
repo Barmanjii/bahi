@@ -3,6 +3,9 @@ dist/
 dist-browser/
 # Real money data never goes into git.
 data/
+# Nor does a key from Google.
+client_secret*.json
+google.json
 *.db
 *.db-*
 *.csv
