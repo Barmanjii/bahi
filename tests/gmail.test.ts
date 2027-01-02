@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, mock, test } from 'node:test'
@@ -7,7 +7,7 @@ import { today } from '../shared/dates.ts'
 import { PLAIN_LOOK } from '../shared/look.ts'
 import { buildServer } from '../server/books.ts'
 import { openLedger, writeSetting } from '../server/db.ts'
-import { mailboxes, readKey, setKey } from '../server/gmail.ts'
+import { disconnect, mailboxes, readGmail, readKey, setKey } from '../server/gmail.ts'
 import { Shelf } from '../server/shelf.ts'
 import { fromBank, textOf } from '../server/mail.ts'
 
@@ -299,4 +299,41 @@ test('a mailbox connected in an earlier version stays connected, and its mails a
     assert.deepEqual(mailboxes(again).boxes, [])
     again.close()
   }
+})
+
+test('the access to Gmail moves out of the book, and nobody has to connect again', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'bahi-')), path = join(folder, 'home.db'), beside = join(folder, 'home.gmail.json')
+  const two = 'two@example.com', box = (email: string) => ({ key: { id: 'x', secret: 'made-up-secret' }, email, refresh: `keep-${email}`, since: 1, readAt: 2, auto: false })
+  const old = openLedger(path)
+  writeSetting(old, 'gmail', JSON.stringify([box(ME), box(two)]))
+  old.close()
+  const shelf = new Shelf(folder), app = buildServer(shelf)
+  const call = async (method: string, to: string, body: unknown) => (await app.request(`http://localhost:4321/api/book/${to}`, { method, headers: { host: 'localhost:4321', 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+  const secrets = () => readdirSync(folder).filter((f) => f !== 'home.gmail.json' && /keep-|made-up-secret/.test(readFileSync(join(folder, f), 'latin1')))
+  // Neither the book nor the log beside it still holds a token.
+  assert.deepEqual(secrets(), [])
+  if (process.platform !== 'win32') assert.equal(statSync(beside).mode & 0o777, 0o600)
+  for (const email of [ME, two]) {
+    assert.equal((await call('POST', 'home/gmail/read', { email })).found, 0)
+    assert.ok(google.asked.some((a) => a.includes(`refresh_token=keep-${encodeURIComponent(email)}`)))
+  }
+  assert.deepEqual(mailboxes(shelf.get('home')!.db).boxes.map((b) => [b.email, b.ended]), [[ME, false], [two, false]])
+  assert.deepEqual(secrets(), [])
+
+  // Only the book reaches somebody else, and it opens no mailbox there.
+  shelf.get('home')!.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  const away = mkdtempSync(join(tmpdir(), 'bahi-')), asked = google.asked.length
+  copyFileSync(path, join(away, 'home.db'))
+  const there = new Shelf(away).get('home')!.db
+  assert.deepEqual(mailboxes(there).boxes.map((b) => [b.email, b.ended]), [[ME, true], [two, true]])
+  await assert.rejects(readGmail(there, ME), /Connect someone@example.com again/)
+  assert.equal(google.asked.length, asked)
+
+  // Opened again it still works, and disconnecting takes out only that one.
+  for (const { id } of shelf.list()) shelf.get(id)!.db.close()
+  const again = new Shelf(folder).get('home')!.db
+  assert.deepEqual(await disconnect(again, ME), { told: true })
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(beside, 'utf8'))), [two])
+  await disconnect(again, two)
+  assert.ok(!existsSync(beside))
 })

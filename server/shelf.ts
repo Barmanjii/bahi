@@ -4,8 +4,10 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { Hono } from 'hono'
 import { readLook, TEMPLATES } from '../shared/look.ts'
 import type { Book, Look, Template } from '../shared/look.ts'
+import { accessFile } from './access.ts'
 import { buildApp } from './app.ts'
 import { openLedger, readSetting, writeSetting } from './db.ts'
+import { moveAccess } from './gmail.ts'
 
 /** Windows keeps these names for itself, so they cannot be file names there. */
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/
@@ -15,7 +17,8 @@ interface Open { db: DatabaseSync; app: Hono }
 
 /**
  * Every book, each one a separate database file. A book's name and look are
- * stored inside its own file, so moving the file moves everything.
+ * stored inside its own file, so moving the file moves everything but the
+ * access to Gmail.
  */
 export class Shelf {
   private readonly open = new Map<string, Open>()
@@ -38,6 +41,7 @@ export class Shelf {
     let db: DatabaseSync
     try { db = openLedger(this.path(id), template) }
     catch (error) { throw new Error(`Could not open ${this.path(id)}. ${(error as Error).message}`) }
+    try { moveAccess(db) } catch (error) { console.error(`The Gmail access of ${id} is still in its book. ${(error as Error).message}`) }
     const book = { db, app: buildApp(db, this.folder === null, id) }
     this.open.set(id, book)
     return book
@@ -74,6 +78,6 @@ export class Shelf {
   remove(id: string) {
     this.open.get(id)?.db.close()
     this.open.delete(id)
-    if (this.folder) for (const end of ['', '-wal', '-shm']) rmSync(this.path(id) + end, { force: true })
+    if (this.folder) for (const file of ['', '-wal', '-shm'].map((end) => this.path(id) + end).concat(accessFile(this.path(id)))) rmSync(file, { force: true })
   }
 }
