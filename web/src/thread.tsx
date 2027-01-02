@@ -104,13 +104,13 @@ export function MonthThread({ view }: { view: MonthView }) {
     let left = view.bank.at(-1)!.balance
     for (let date = addDays(setup.today, 1), n = 0; date <= end; date = addDays(date, 1), n++) {
       // Anything late or due today is taken as paid tomorrow. Charges on a card wait for that card's bill.
-      const dues = view.dues.filter((d) => !d.onCard && (d.date === date || (!n && d.date <= setup.today)))
+      const dues = setup.dues.filter((d) => !d.onCard && (d.date === date || (!n && d.date <= setup.today)))
       const out = dues.reduce((s, d) => s + d.amount, 0)
       left -= out
       add(date, left, 0, out, dues.map((d) => d.name), true)
     }
     return all
-  }, [view, setup.today])
+  }, [view, setup.today, setup.dues])
   if (!points.length) return <p className="thread-none">Set an opening balance on a bank account to see your money run through the month here.</p>
   const end = points.at(-1)!
   return <Thread points={points} name="Day" now="Today" after={end.ahead ? `${rupees(end.value)} by ${end.label}` : undefined} />

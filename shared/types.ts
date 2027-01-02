@@ -125,7 +125,6 @@ export interface MonthView {
   pace: { now: number[]; before: number[] }
   /** Money in bank and cash accounts at the end of each day, up to today. Empty when no opening balance is known. */
   bank: { balance: number; in: number; out: number; top: string | null }[]
-  dues: Due[]
 }
 export interface YearView {
   year: string; label: string; months: { month: string; in: number; spend: number; loan: number; invest: number; hasData: boolean }[]

@@ -285,7 +285,7 @@ test('a card EMI is marked as part of the card bill', async () => {
   const { call } = fresh()
   await call('POST', '/api/accounts', { name: 'Card', kind: 'card' })
   await call('POST', '/api/loans', { name: 'Phone', direction: 'borrowed', principal: 1200000, months: 12, firstDue: today(), accountId: 1 })
-  const { dues } = (await call('GET', `/api/month/${today().slice(0, 7)}`)).json
+  const { dues } = (await call('GET', '/api/setup')).json
   assert.deepEqual(dues.map((d: any) => [d.name, d.amount, d.group, d.onCard]), [['Phone', 100000, 'loan', true]])
 })
 
@@ -388,7 +388,7 @@ test('demo data fills every screen', async () => {
   assert.equal(setup.accounts.length, 4)
   assert.ok((await call('GET', '/api/apps')).json.some((a: any) => a.merchant === 'Netflix' && a.active))
   const m: MonthView = (await call('GET', `/api/month/${setup.months.at(-2)}`)).json
-  assert.ok(m.dues.length >= 4 && m.totals.left > 0 && m.hiddenCardSpend === 0)
+  assert.ok(setup.dues.length >= 4 && m.totals.left > 0 && m.hiddenCardSpend === 0)
 })
 
 test('the bank line follows known accounts only, and ends on their real balance', async () => {
@@ -442,13 +442,13 @@ test('a backup and a ledger file from version 1 still open', async () => {
 
 test('a premium is due once, moves on when paid, and is not counted twice with its autopay', async () => {
   const { call } = fresh()
-  const now = today(), due = addDays(now, 4), month = `/api/month/${now.slice(0, 7)}`
+  const now = today(), due = addDays(now, 4)
   await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
   for (const back of [1, 2, 3, 4]) await call('POST', '/api/transactions', { accountId: 1, date: addMonthsToDate(due, -back), amount: -120000, description: 'Banyan Life' })
   const policy = { kind: 'life', name: 'Term plan', premium: 120000, every: 'month', dueOn: due }
-  assert.deepEqual((await call('GET', month)).json.dues.map((d: any) => d.kind), ['app'])
+  assert.deepEqual((await call('GET', '/api/setup')).json.dues.map((d: any) => d.kind), ['app'])
   await call('POST', '/api/policies', policy)
-  assert.deepEqual((await call('GET', month)).json.dues.map((d: any) => [d.kind, d.date, d.amount]), [['policy', due, 120000]])
+  assert.deepEqual((await call('GET', '/api/setup')).json.dues.map((d: any) => [d.kind, d.date, d.amount]), [['policy', due, 120000]])
   assert.equal((await call('POST', '/api/policies/1/paid', { dueOn: due })).status, 200)
   assert.equal((await call('POST', '/api/policies/1/paid', { dueOn: due })).status, 400)
   assert.equal((await call('GET', '/api/setup')).json.policies[0].dueOn, addMonthsToDate(due, 1))
@@ -464,8 +464,8 @@ test('a premium is due once, moves on when paid, and is not counted twice with i
 
 test('a planned payment is due until it is paid by hand or shows up in a statement', async () => {
   const { call } = fresh()
-  const now = today(), due = addDays(now, 1), month = `/api/month/${now.slice(0, 7)}`
-  const dues = async () => (await call('GET', month)).json.dues.map((d: any) => [d.name, d.group, d.date])
+  const now = today(), due = addDays(now, 1)
+  const dues = async () => (await call('GET', '/api/setup')).json.dues.map((d: any) => [d.name, d.group, d.date])
   await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
   const sip = { group: 'sip', amount: 200000, every: 'month', dueOn: due, accountId: 1 }
   for (const name of ['Lotus Fund', 'Kite Fund']) assert.equal((await call('POST', '/api/planned', { ...sip, name })).status, 200)
@@ -485,13 +485,13 @@ test('a planned payment is due until it is paid by hand or shows up in a stateme
 
 test('a planned payment that is also found in statements counts once, and rent saved as insurance can be moved', async () => {
   const { call } = fresh()
-  const now = today(), due = addDays(now, 4), month = `/api/month/${now.slice(0, 7)}`
+  const now = today(), due = addDays(now, 4)
   await call('POST', '/api/accounts', { name: 'Bank', kind: 'bank' })
   for (const back of [1, 2, 3, 4]) await call('POST', '/api/transactions', { accountId: 1, date: addMonthsToDate(due, -back), amount: -900000, description: 'Lakeview Homes' })
   await call('POST', '/api/policies', { kind: 'other', name: 'Rent', premium: 900000, every: 'month', dueOn: due, note: 'To the owner' })
   assert.equal((await call('POST', '/api/policies/1/move', { group: 'bill' })).status, 200)
   const { policies, planned } = (await call('GET', '/api/setup')).json
   assert.deepEqual([policies.length, planned[0].name, planned[0].group, planned[0].dueOn, planned[0].note], [0, 'Rent', 'bill', due, 'To the owner'])
-  assert.deepEqual((await call('GET', month)).json.dues.map((d: any) => [d.name, d.kind]), [['Rent', 'planned']])
+  assert.deepEqual((await call('GET', '/api/setup')).json.dues.map((d: any) => [d.name, d.kind]), [['Rent', 'planned']])
   assert.equal((await call('POST', '/api/policies/1/move', { group: 'bill' })).status, 404)
 })
