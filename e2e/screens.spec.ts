@@ -41,3 +41,15 @@ test('the count of what to check leaves the names in the phone menu on one line'
   const tops = await page.locator('.spine li .brief').evaluateAll((all) => all.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)))
   expect(new Set(tops).size).toBe(1)
 })
+
+test('More in the phone menu opens the other pages', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'Only phones have the bottom menu.')
+  await page.goto('/#/month')
+  const more = page.getByRole('button', { name: 'More' })
+  for (const name of ['Spend less', 'Repeating charges', 'Loans', 'Insurance', 'Settings']) {
+    await more.click()
+    await page.getByRole('dialog').getByRole('link', { name }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+})

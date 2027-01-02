@@ -26,28 +26,42 @@ import { PatternsPage } from './patterns.tsx'
 import { InsurancePage } from './policies.tsx'
 import { AccountsPage, MonthPage, TransactionsPage, YearPage } from './pages.tsx'
 import { SettingsPage } from './settings.tsx'
-import { LedgerContext, Problem } from './ui.tsx'
+import { Dialog, LedgerContext, Problem, useLedger } from './ui.tsx'
 
-/** Page, its name, a short name for the phone's bottom bar, and an icon drawn on a 24 unit grid. */
+/** Page, its name, a short name for the phone's bottom bar, and an icon drawn on a 24 unit grid. A page with no short name is under More on phones. */
 const NAV = [
   ['month', 'Month', 'Month', 'M4 5h16v15H4zM4 9.5h16M8.5 3v4M15.5 3v4'],
   ['year', 'Year', 'Year', 'M4 20h16M7 20v-8M12 20V5M17 20v-5'],
   ['patterns', 'Spend less', '', 'M4 6l6 6 3.500-3.500L20 15M20 10v5h-5M4 20h16'],
   ['transactions', 'Transactions', 'Entries', 'M4 7h16M4 12h16M4 17h10'],
   ['accounts', 'Cards and accounts', 'Cards', 'M3 6h18v12H3zM3 10h18M6.5 14.5h4'],
-  ['repeating', 'Repeating charges', 'Repeat', 'M19 8A8 8 0 0 0 5 8.5M5 4v4.5h4.500M5 16a8 8 0 0 0 14-.5M19 20v-4.500h-4.500'],
-  ['loans', 'Loans', 'Loans', 'M4 20h16M5 9.500h14L12 4zM7 10v7M12 10v7M17 10v7'],
-  ['insurance', 'Insurance', 'Policy', 'M12 3 5 5.5V11c0 4.500 3 8 7 10 4-2 7-5.500 7-10V5.500zM9 11.500l2.200 2.200L15.500 9.500'],
+  ['repeating', 'Repeating charges', '', 'M19 8A8 8 0 0 0 5 8.5M5 4v4.5h4.500M5 16a8 8 0 0 0 14-.5M19 20v-4.500h-4.500'],
+  ['loans', 'Loans', '', 'M4 20h16M5 9.500h14L12 4zM7 10v7M12 10v7M17 10v7'],
+  ['insurance', 'Insurance', '', 'M12 3 5 5.5V11c0 4.500 3 8 7 10 4-2 7-5.500 7-10V5.500zM9 11.500l2.200 2.200L15.500 9.500'],
 ]
+
+const SETTINGS_ICON = 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4'
+
+/** On phones, the pages that have no place in the bottom bar. */
+function MorePages({ at }: { at: string }) {
+  const { close } = useLedger()
+  return (
+    <Dialog title="More">
+      <ul className="more-pages">{[...NAV.filter(([, , brief]) => !brief), ['settings', 'Settings', '', SETTINGS_ICON] as const].map(([p, label, , icon]) => (
+        <li key={p}><a href={`#/${p}`} aria-current={at === p ? 'page' : undefined} onClick={close}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{label}</a></li>
+      ))}</ul>
+    </Dialog>
+  )
+}
 
 interface AppProps { books: Book[]; book: Book; reload: () => Promise<void>; turnTo: (id: string) => Promise<void> }
 
 /** One open book. */
 function App({ books, book, reload, turnTo }: AppProps) {
   const route = useRoute()
-  // A card's own page belongs to Cards and accounts. The inbox was a page of its own once. On phones patterns have no place of their own, so the page that leads there stays lit.
+  // A card's own page belongs to Cards and accounts. The inbox was a page of its own once.
   const at = route.page === 'card' ? 'accounts' : route.page === 'inbox' ? 'transactions' : route.page
-  const onPhone = at === 'patterns' ? 'year' : at
+  const underMore = NAV.some(([p, , brief]) => p === at && !brief)
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [note, setNote] = useState<Note | null>(null)
@@ -71,8 +85,9 @@ function App({ books, book, reload, turnTo }: AppProps) {
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       <nav className="spine" aria-label="Main">
         <button className="brand" aria-label={`${book.name}. Your books`} onClick={() => setDialog(<BookShelf />)}><Mini look={book.look} /><span>{book.name}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg></button>
-        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p} className={brief ? undefined : 'wide-only'}><a href={`#/${p}`} aria-label={p === 'transactions' && ledger.setup.waiting ? `Transactions, ${ledger.setup.waiting} to check` : label} aria-current={at === p ? 'page' : undefined} data-near={onPhone === p || undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span>{p === 'transactions' && ledger.setup.waiting > 0 && <b className="count">{ledger.setup.waiting}</b>}<span className="brief">{brief}</span></a></li>)}</ul>
-        <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg><span className="full">Settings</span></a>
+        <ul>{NAV.map(([p, label, brief, icon]) => <li key={p} className={brief ? undefined : 'wide-only'}><a href={`#/${p}`} aria-label={p === 'transactions' && ledger.setup.waiting ? `Transactions, ${ledger.setup.waiting} to check` : label} aria-current={at === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg><span className="full">{label}</span>{p === 'transactions' && ledger.setup.waiting > 0 && <b className="count">{ledger.setup.waiting}</b>}<span className="brief">{brief}</span></a></li>)}
+          <li className="on-phone"><button aria-haspopup="dialog" data-near={underMore || undefined} onClick={() => setDialog(<MorePages at={at} />)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg><span className="brief">More</span></button></li></ul>
+        <a className="settings-link" href="#/settings" aria-label="Settings" aria-current={route.page === 'settings' ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={SETTINGS_ICON} /></svg><span className="full">Settings</span></a>
         <ComingUp />
         <div className="spine-actions">
           <button onClick={() => setDialog(<ImportStatement />)}><span className="full"><Mark name="file" />Add statement</span><span className="brief">+ Statement</span></button>
