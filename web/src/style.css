@@ -183,7 +183,7 @@ th { text-align: left; font-weight: 500; }
 .inbox { padding: 6px 22px 10px; } .inbox + .inbox { margin-top: 22px; }
 .inbox h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; padding: 10px 0; font-size: var(--lead); } .inbox h2 button { font-size: var(--text); }
 .inbox li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--crease); }
-.inbox .who b { display: block; font-weight: 600; overflow-wrap: anywhere; } .inbox .amt { text-align: right; min-width: 100px; }
+.inbox .who .pays { color: var(--in); font-weight: 600; } .inbox .who b { display: block; font-weight: 600; overflow-wrap: anywhere; } .inbox .amt { text-align: right; min-width: 100px; }
 .inbox-actions { display: flex; gap: 8px; } .inbox-actions select { width: 190px; }
 .mailbox { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; margin-bottom: 22px; padding: 14px 22px; border-radius: 3px; background: var(--page); box-shadow: var(--shadow); }
 .mailbox p b, .promises b { display: block; font-weight: 600; overflow-wrap: anywhere; } .mailbox :is(.problem, .auto) { grid-column: 1 / -1; }

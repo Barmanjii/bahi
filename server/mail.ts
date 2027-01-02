@@ -2,7 +2,7 @@ import { daysBetween } from '../shared/dates.ts'
 import { readAmount, readDate } from '../shared/read.ts'
 
 /** One mail as plain text. A blank line ends a block, such as a table row or a paragraph. */
-export interface Mail { id: string; from: string; subject: string; date: string; text: string; proven?: boolean }
+export interface Mail { id: string; from: string; subject: string; date: string; text: string; proven?: boolean; pasted?: boolean }
 /** What a bank's mail says. `unread` is about money but has a wording this file does not know. */
 export type Reading =
   | { kind: 'entry'; last4: string | null; date: string; amount: number; description: string }
@@ -61,8 +61,9 @@ const NOT_YET = /\b(?:otp|one.?time password|verification code|declined|unsucces
 function lastFour(text: string): string | null {
   const whole = text.match(/\b\d{4}[\s-]?[\dx*•]{4}[\s-]?[x*•]{4}[\s-]?(\d{4})\b/i)
   if (whole) return whole[1]
-  for (const m of text.matchAll(/(?:\bcard|\baccount|\ba\/c|\bacct?|\bending)\b([^\d\n]{0,30}?)(\d{4,6})(?![\d,.]*\d)/gi)) {
-    if (!/\b(?:rs|inr|on|at|for)\b|₹/i.test(m[1])) return m[2].slice(-4)
+  for (const m of text.matchAll(/(?:\bcard|\baccount|\ba\/c|\bacct?|\bending)\b([^\d\n]{0,30}?)(\d{3,6})(?![\d,.]*\d)/gi)) {
+    // Some banks show only three digits, and always after a mask.
+    if (!/\b(?:rs|inr|on|at|for)\b|₹/i.test(m[1]) && (m[2].length > 3 || /[x*•]$/i.test(m[1]))) return m[2].slice(-4)
   }
   return null
 }
@@ -101,7 +102,7 @@ function nameIn(sentence: string, whole: string, out: boolean): string | null {
   if (credited && tidy(credited[1])) return tidy(credited[1])
   const words = out ? ['towards', 'at', 'to', 'for', 'by'] : ['from', 'by', 'at', 'for', 'towards']
   for (const word of words) {
-    for (const m of sentence.matchAll(new RegExp(`\\b${word}\\s+(.+?)(?=\\s+(?:on|dated|at \\d|via|using|with|through|ref|has|is|was|from your|to your)\\b|[.,;](?:\\s|$)|$)`, 'gi'))) {
+    for (const m of sentence.matchAll(new RegExp(`\\b${word}\\s+(.+?)(?=\\s+(?:on|dated|at \\d|via|using|with|through|ref|has|is|was|from your|from upi|to your)\\b|[.,;](?:\\s|$)|$)`, 'gi'))) {
       const name = tidy(m[1])
       if (name) return name
     }
@@ -110,7 +111,7 @@ function nameIn(sentence: string, whole: string, out: boolean): string | null {
 }
 
 /** Reads a bank's alert or bill mail. Null when it is not about money that moved or a bill. */
-export function readMail(mail: Pick<Mail, 'subject' | 'date' | 'text'>): Reading | null {
+export function readMail(mail: Pick<Mail, 'subject' | 'date' | 'text' | 'pasted'>): Reading | null {
   if (NOT_YET.test(mail.subject)) return null
   const text = mail.text.replace(/\r/g, '').replace(/[ \t\u00a0\u200b]+/g, ' ')
   const last4 = lastFour(text) ?? lastFour(mail.subject)
@@ -131,8 +132,18 @@ export function readMail(mail: Pick<Mail, 'subject' | 'date' | 'text'>): Reading
   const went = about.search(OUT), came = about.search(IN)
   if (went < 0 && came < 0) return { kind: 'unread', last4 }
   const out = went >= 0 && (came < 0 || went < came)
-  const near = [...datesIn(told ?? ''), ...datesIn(text)].find((d) => Math.abs(daysBetween(d, mail.date)) <= 7)
+  // A message can be pasted long after it came, so the sentence that tells of the payment may hold an older date.
+  const near = (mail.pasted ? datesIn(told ?? '') : []).find((d) => d <= mail.date && daysBetween(d, mail.date) <= 366) ?? [...datesIn(told ?? ''), ...datesIn(text)].find((d) => Math.abs(daysBetween(d, mail.date)) <= 7)
   const description = nameIn(told ?? '', text, out) ?? (!out && /\bpayment\b/i.test(about) && /\bcard\b/i.test(about) ? 'PAYMENT RECEIVED' : null)
   if (!description) return { kind: 'unread', last4 }
   return { kind: 'entry', last4, date: near ?? mail.date, amount: out ? -paise : paise, description: description.slice(0, 200) }
+}
+
+/** Splits pasted text into messages, when more than one of them tells of a payment and its account. Otherwise it is one mail. */
+export function messagesIn(text: string, date: string): string[] {
+  for (const apart of [/\n\s*\n/, /\n/]) {
+    const parts = text.split(apart).map((t) => ({ text: t.trim(), found: readMail({ subject: '', date, text: t, pasted: true }) })).filter((p) => p.found)
+    if (parts.filter((p) => p.found!.kind === 'entry' && p.found!.last4).length > 1) return parts.map((p) => p.text)
+  }
+  return [text]
 }

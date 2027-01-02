@@ -94,6 +94,31 @@ test('a bill from a mail joins the card, and the same bill is not added twice', 
   assert.notEqual((await call('GET', '/api/inbox')).json[0].have, null)
 })
 
+test('a payment of exactly a card bill closes that bill, from pasted messages and from a statement', async () => {
+  const { call } = fresh()
+  for (const a of [{ name: 'Neem Bank', kind: 'bank', last4: '4821' }, { name: 'Neem card', kind: 'card', last4: '1190' }, { name: 'Palm card', kind: 'card', last4: '7702' }]) await call('POST', '/api/accounts', a)
+  const accounts = (await call('GET', '/api/setup')).json.accounts, id = (name: string) => accounts.find((a: any) => a.name === name).id
+  const now = today(), dmy = now.split('-').reverse().join('-')
+  for (const [card, total] of [['Neem card', 123400], ['Palm card', 55500]] as const) await call('POST', '/api/bills', { accountId: id(card), statementDate: addDays(now, -10), dueDate: addDays(now, 5), total })
+  const sms = (amount: string, who: string) => `Neem Bank Savings Account XX821 is debited for Rs ${amount} on ${dmy} at 10:11:12 for payment to ${who} from UPI App. UPI Ref. No.: 612345678901.`
+  assert.deepEqual((await call('POST', '/api/inbox', { text: `${sms('1,234.00', 'Neem Cards')}\n\n${sms('75.00', 'Chai Point')}` })).json, { found: 2 })
+  const items = (await call('GET', '/api/inbox')).json, bill = items.find((i: any) => i.amount === -123400), tea = items.find((i: any) => i.amount === -7500)
+  assert.deepEqual([bill.accountId, bill.pays.card, tea.pays], [id('Neem Bank'), 'Neem card', null])
+  await call('POST', '/api/inbox/add', { items: items.map((i: any) => ({ id: i.id, categoryId: i.categoryId })) })
+  const paid = async () => Object.fromEntries((await call('GET', '/api/setup')).json.bills.map((b: any) => [b.accountId, b.paidOn]))
+  assert.deepEqual(await paid(), { [id('Neem card')]: now, [id('Palm card')]: null })
+  await call('POST', '/api/import', { text: `Date,Account,Description,Amount\n${now},Neem Bank,UPI PALM CARDS,-555\n${now},Neem Bank,UPI SHOP,-556` })
+  assert.deepEqual(await paid(), { [id('Neem card')]: now, [id('Palm card')]: now })
+  // A shop that is sorted already is not paying a bill, even when the amount happens to be the same.
+  await call('POST', '/api/bills', { accountId: id('Palm card'), statementDate: now, dueDate: addDays(now, 20), total: 50000 })
+  const shopping = (await call('GET', '/api/setup')).json.categories.find((c: any) => c.name === 'Shopping').id, shop = (await call('GET', '/api/transactions')).json.rows.find((t: any) => t.amount === -55600)
+  await call('PATCH', `/api/transactions/${shop.id}`, { categoryId: shopping, everywhere: true })
+  await call('POST', '/api/import', { text: `Date,Account,Description,Amount\n${now},Neem Bank,UPI SHOP,-500` })
+  assert.equal((await call('GET', '/api/setup')).json.bills.find((b: any) => b.total === 50000).paidOn, null)
+  const entries = (await call('GET', '/api/transactions')).json, moved = (await call('GET', '/api/setup')).json.categories.find((c: any) => c.name === 'Card bills').id
+  assert.deepEqual(entries.rows.filter((t: any) => t.categoryId === moved).map((t: any) => t.amount).sort(), [-123400, -55500])
+})
+
 test('patterns show what went up, what is bought often and what subscriptions cost, and remember a pick', async () => {
   const { call } = fresh()
   assert.deepEqual((await call('GET', '/api/patterns')).json, { months: [], cuts: [], trends: [], week: [0, 0, 0, 0, 0, 0, 0], places: [] })
