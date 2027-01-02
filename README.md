@@ -86,6 +86,7 @@ Open **Inbox > Connect Gmail**. Bahi then reads payment alerts and bills that yo
 - Each copy of Bahi needs a Google key once. The dialog has the steps, and takes the file that Google lets you download. It is kept in `google.json` in the data folder. After that, everyone who uses this copy connects with one button.
 - Google shows a warning because the key's app is not verified by them, and allows at most 100 people per key.
 - The sign-in token is kept in the book's file and is left out of exports. **Disconnect** deletes it and tells Google to end the access.
+- The [privacy policy](https://barmanjii.github.io/bahi/privacy.html) says what is read and kept. Update `web/public/privacy.html` when that changes.
 
 Alerts are read by wording, so some banks or mail types may not be recognised yet. A statement attached as a PDF can be opened from the Inbox with **Open its PDF**. Bahi fetches it from Gmail at that moment and does not keep the file.
 
