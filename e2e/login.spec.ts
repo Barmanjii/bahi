@@ -108,7 +108,7 @@ test('Google is set up once with its file, and then connecting is one button', a
   try {
     await new Promise<void>((ready) => server.stdout.on('data', (d) => { if (String(d).includes('is open')) ready() }))
     const dialog = page.getByRole('dialog'), file = (text: string) => dialog.locator('input[type=file]').setInputFiles({ name: 'client_secret.json', mimeType: 'application/json', buffer: Buffer.from(text) })
-    await page.goto(`${url}/#/inbox`)
+    await page.goto(`${url}/#/settings`)
     await page.getByRole('button', { name: 'Connect Gmail' }).click()
     await expect(dialog.getByRole('heading', { name: 'Set up Google once' })).toBeVisible()
     await page.waitForTimeout(500)

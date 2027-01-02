@@ -10,6 +10,7 @@ import { DueList } from './dues.tsx'
 import { EditAccount, ImportStatement, RestoreBackup, limitText, useAct } from './dialogs.tsx'
 import { Feed } from './feed.tsx'
 import { Icon } from './icons.tsx'
+import { MailOffer, PasteMail, ToCheck } from './inbox.tsx'
 import { api, day, go, monthName, monthShort, rupees, useData } from './lib.ts'
 import type { Route } from './lib.ts'
 import { Leaf, MonthThread } from './thread.tsx'
@@ -83,7 +84,7 @@ export function MonthPage({ route }: { route: Route }) {
   const running = month === setup.today.slice(0, 7)
   const notes = (
         <>
-          {running && setup.waiting > 0 && <p><b>{setup.waiting} new from your mail.</b> <button className="link" onClick={() => go('inbox')}>Check {setup.waiting === 1 ? 'it' : 'them'}</button></p>}
+          {running && setup.waiting > 0 && <p><b>{setup.waiting} new from your mail.</b> <button className="link" onClick={() => go('transactions')}>Check {setup.waiting === 1 ? 'it' : 'them'}</button></p>}
           {data.uncategorised > 0 && <p><b>{data.uncategorised} {data.uncategorised === 1 ? 'entry is' : 'entries are'} not sorted yet.</b> <button className="link" onClick={() => go('transactions', { month, category: 'none' })}>Sort {data.uncategorised === 1 ? 'it' : 'them'}</button></p>}
           {data.hiddenCardSpend > 0 && <p><b>{rupees(data.hiddenCardSpend)} of card bills paid, with no card statement loaded.</b> What those cards bought is missing from this page. <button className="link" onClick={() => open(<ImportStatement />)}>Add a card statement</button></p>}
           {data.moved.length > 0 && (
@@ -111,6 +112,7 @@ export function MonthPage({ route }: { route: Route }) {
   return (
     <>
       {head}
+      {running && <MailOffer />}
       <div className={`${threaded ? 'spread' : 'month-grid'}${running ? '' : ' alone-page'}`}>
         <article className="ledger" aria-label={`Ledger for ${monthName(month)}`}>
           <div className="sides">{threaded ? <>{outSide}{inSide}</> : <>{inSide}{outSide}</>}</div>
@@ -127,10 +129,10 @@ export function MonthPage({ route }: { route: Route }) {
 function Start() {
   const { open } = useLedger()
   return (
-    <Empty title="Start with one statement">
+    <><MailOffer /><Empty title="Start with one statement">
       <p>Download a CSV from your bank or card, add it here, and this page fills in. Everything stays in one file on this computer.</p>
       <p className="row-actions"><button className="primary" onClick={() => open(<EditAccount />)}>Add an account</button><button onClick={() => open(<ImportStatement />)}>Add a statement</button><button onClick={() => open(<RestoreBackup />)}>Restore a backup</button></p>
-    </Empty>
+    </Empty></>
   )
 }
 
@@ -209,7 +211,7 @@ export function AccountsPage() {
 }
 
 export function TransactionsPage({ route }: { route: Route }) {
-  const { setup, version } = useLedger()
+  const { setup, version, open } = useLedger()
   const p = route.params
   const now = { month: p.get('month') ?? '', account: p.get('account') ?? '', category: p.get('category') ?? '', q: p.get('q') ?? '' }
   const [q, setQ] = useState(now.q)
@@ -230,7 +232,8 @@ export function TransactionsPage({ route }: { route: Route }) {
   const filtered = now.month || now.account || now.category || now.q
   return (
     <>
-      <PageHead title="Transactions" tools={<button onClick={() => go('inbox')}>Inbox{setup.waiting > 0 && <b className="count">{setup.waiting}</b>}</button>} />
+      <PageHead title="Transactions" tools={<button onClick={() => open(<PasteMail />)}>Paste a message</button>} />
+      {!filtered && <ToCheck />}
       <div className="filters">
         <input ref={search} type="search" placeholder="Search a name, note or amount" aria-label="Search" title="Press / to search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Month" value={now.month} onChange={(e) => go('transactions', { ...now, month: e.target.value })}>

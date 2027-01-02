@@ -6,6 +6,8 @@ import { DeleteEverything, EditCategory, ImportStatement, RestoreBackup, attempt
 import { iconFor } from '../../shared/icons.ts'
 import { Icon } from './icons.tsx'
 import { api, day, download, inside, monthName, rupees, useData } from './lib.ts'
+import type { Route } from './lib.ts'
+import { MailSettings } from './inbox.tsx'
 import { Profiles } from './login.tsx'
 import { KINDS, Money, PageHead, useLedger } from './ui.tsx'
 
@@ -67,14 +69,15 @@ function Task({ name, about, children }: { name: string; about: string; children
   return <li><p><b>{name}</b><small>{about}</small></p>{children}</li>
 }
 
-/** Categories and limits, how the book looks, the statements in it, and its data. */
-export function SettingsPage({ theme, setTheme }: { theme: string; setTheme: (t: string) => void }) {
+/** Categories and limits, how the book looks, the mailboxes and statements that fill it, and its data. */
+export function SettingsPage({ route, theme, setTheme }: { route: Route; theme: string; setTheme: (t: string) => void }) {
   const { setup, open, book, books, say } = useLedger()
   return (
     <>
       <PageHead title="Settings" />
       <div className="columns">
         <div>
+          <MailSettings cameBack={route.params.get('mail')} />
           <Categories />
           <section className="block paper"><header className="block-head"><h2>Statements loaded</h2><button onClick={() => open(<ImportStatement />)}>Add a statement</button></header>
             {setup.imports.length === 0 ? <p className="hint">Each statement you add is listed here, so a wrong one can be taken out again.</p>

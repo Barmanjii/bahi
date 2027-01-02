@@ -62,12 +62,12 @@ test('connecting asks to read only, comes back to the inbox, and keeps the token
   assert.equal(url.searchParams.get('scope'), SCOPE)
   assert.equal(url.searchParams.get('redirect_uri'), 'http://127.0.0.1:4321/gmail')
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
-  assert.equal(back.headers.get('location'), 'http://localhost:4321/#/inbox?mail=connected')
+  assert.equal(back.headers.get('location'), 'http://localhost:4321/#/settings?mail=connected')
   const setup = (await call('GET', 'setup')).json
   assert.equal(setup.mail.boxes[0].email, ME)
   for (const path of ['setup', 'export']) assert.doesNotMatch(JSON.stringify((await call('GET', path)).json), /keep-me|made-up/)
   // A code works once, and one this app did not make never does.
-  for (const s of [state, 'invented']) assert.equal((await go('GET', `/gmail?state=${s}&code=abc`)).headers.get('location'), '/#/inbox?mail=late')
+  for (const s of [state, 'invented']) assert.equal((await go('GET', `/gmail?state=${s}&code=abc`)).headers.get('location'), '/#/settings?mail=late')
 })
 
 test('without permission to read mails nothing is connected', async () => {
